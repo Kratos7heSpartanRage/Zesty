@@ -1,109 +1,80 @@
 """
 nodes/reasoning.py — Reasoning nodes: simple and deep query enrichment.
 
-Responsibilities:
-    simple_reasoning_node:
-        - Expand base tags via dataset co-occurrence (tag_mapper.expand_tags)
-        - If a reference title exists → fetch its actual tags from the dataset
-        - Set search_strategy = "tag_only"
-        - Build model_input with all required keys
-        - Deduplicate tags
-        - Append at least one entry to reasoning_trace
-
-    deep_reasoning_node:
-        - Expand base tags via dataset co-occurrence
-        - Translate semantic_hints into additional tags
-        - Look up reference synopsis from dataset when intent == "find_similar"
-        - Set search_strategy based on intent mapping
-        - Build full model_input payload
-        - Deduplicate tags
-        - Append multiple entries to reasoning_trace
-
-Reads  : state["tags"], state["type"], state["reference"], state["intent"],
-         state["semantic_hints"], state["reference_synopsis"]
-Updates: state["tags"], state["search_strategy"], state["reference_synopsis"],
-         state["model_input"], state["reasoning_trace"]
-
-Uses: services/tag_mapper.py, utils/helpers.py
+Key upgrades:
+  - Uses unified canonical find_reference_entry() across title, title_english,
+    title_japanese, and title_synonyms (base format → earliest year → highest members).
+  - Keeps user's explicit core_tags separate from PMI-expanded tags and reference_tags.
+  - Emits a friendly, jargon-free user-facing `notice` (never mentions "dataset")
+    when a requested reference title isn't found yet.
 """
 
 from backend.agent.state import AgentState
 from backend.services.tag_mapper import (
+    _SEMANTIC_FALLBACK,
+    _clean_tag,
+    _SOURCE_TAGS,
     expand_tags,
-    get_reference_tags,
-    _load_dataset,
-    _ANIME_PATH,
-    _MANGA_PATH,
+    find_reference_entry,
 )
 from backend.utils.helpers import deduplicate
 
 
-# ── Semantic hint → real dataset tag mapping ─────────────────────────────────
-# Keys are phrases users type; values are actual tags from the dataset.
-# All tags verified against refined_anime_dataset.json + refined_manga_dataset.json
-
 _HINT_TO_TAGS = {
-    # Narrative / writing style
-    "character development": ["coming of age", "drama", "slice of life"],
+    "character development": ["drama", "slice of life"],
     "slow burn":             ["romance", "drama", "iyashikei"],
     "plot twist":            ["mystery", "psychological", "suspense"],
-    "dark themes":           ["psychological", "horror", "gore", "drama"],
+    "dark themes":           ["psychological", "horror", "gore", "suspense"],
     "found family":          ["drama", "slice of life", "adventure"],
-    "redemption arc":        ["drama", "action", "psychological"],
-    "coming of age":         ["school", "drama", "slice of life", "shounen"],
+    "redemption arc":        ["drama", "psychological"],
+    "coming of age":         ["school", "drama", "slice of life"],
     "time travel":           ["time travel", "sci-fi", "mystery"],
     "reincarnation":         ["reincarnation", "isekai", "fantasy"],
-    "survival":              ["survival", "action", "horror", "gore"],
-    # Character types
-    "strong female lead":    ["action", "adventure", "shoujo", "mahou shoujo"],
-    "anti-hero":             ["psychological", "seinen", "drama", "action"],
+    "survival":              ["survival", "horror", "gore"],
+    "strong female lead":    ["action", "adventure", "shoujo"],
+    "anti-hero":             ["psychological", "seinen", "drama"],
     "villainess":            ["villainess", "romance", "fantasy", "isekai"],
-    "vampire":               ["vampire", "supernatural", "horror", "romance"],
+    "vampire":               ["vampire", "supernatural", "horror"],
     "mahou shoujo":          ["mahou shoujo", "fantasy", "drama"],
     "idol":                  ["idols (female)", "idols (male)", "performing arts", "showbiz"],
-    # Tone / mood
-    "psychological":         ["psychological", "mystery", "suspense", "horror"],
-    "slice of life":         ["slice of life", "iyashikei", "comedy", "drama"],
-    "comedy":                ["comedy", "parody", "gag humor", "slice of life"],
-    "romance":               ["romance", "drama", "shoujo", "romantic subtext"],
-    "tragedy":               ["drama", "psychological", "horror"],
-    "horror":                ["horror", "supernatural", "gore", "mystery"],
-    "mystery":               ["mystery", "detective", "suspense", "psychological"],
-    "suspense":              ["suspense", "mystery", "thriller", "psychological"],
-    "gore":                  ["gore", "horror", "action", "survival"],
-    # Setting
-    "historical":            ["historical", "samurai", "military", "drama"],
-    "military":              ["military", "action", "historical", "drama"],
-    "school":                ["school", "comedy", "romance", "slice of life"],
-    "space":                 ["space", "sci-fi", "adventure", "mecha"],
-    "mecha":                 ["mecha", "sci-fi", "action", "military"],
-    "supernatural":          ["supernatural", "fantasy", "horror", "mystery"],
-    "mythology":             ["mythology", "fantasy", "historical", "adventure"],
-    "samurai":               ["samurai", "historical", "action", "drama"],
-    # Demographic hints
-    "shounen":               ["shounen", "action", "adventure", "comedy"],
-    "shoujo":                ["shoujo", "romance", "drama", "slice of life"],
-    "seinen":                ["seinen", "psychological", "drama", "action"],
-    "josei":                 ["josei", "romance", "drama", "slice of life"],
-    # Niche
-    "sports":                ["sports", "team sports", "combat sports", "drama"],
-    "martial arts":          ["martial arts", "action", "sports", "shounen"],
-    "gourmet":               ["gourmet", "slice of life", "comedy"],
-    "medical":               ["medical", "drama", "educational"],
-    "workplace":             ["workplace", "slice of life", "drama", "comedy"],
+    "psychological":         ["psychological", "mystery", "suspense"],
+    "slice of life":         ["slice of life", "iyashikei", "comedy"],
+    "comedy":                ["comedy", "parody", "gag humor"],
+    "romance":               ["romance", "drama", "shoujo"],
+    "tragedy":               ["drama", "psychological"],
+    "horror":                ["horror", "supernatural", "gore"],
+    "mystery":               ["mystery", "detective", "suspense"],
+    "suspense":              ["suspense", "mystery", "psychological"],
+    "gore":                  ["gore", "horror", "survival"],
+    "historical":            ["historical", "samurai", "military"],
+    "military":              ["military", "historical", "drama"],
+    "school":                ["school", "comedy", "slice of life"],
+    "space":                 ["space", "sci-fi", "mecha"],
+    "mecha":                 ["mecha", "sci-fi", "military"],
+    "supernatural":          ["supernatural", "mystery", "horror"],
+    "mythology":             ["mythology", "fantasy", "historical"],
+    "samurai":               ["samurai", "historical", "action"],
+    "shounen":               ["shounen", "action", "adventure"],
+    "shoujo":                ["shoujo", "romance", "drama"],
+    "seinen":                ["seinen", "psychological", "drama"],
+    "josei":                 ["josei", "romance", "drama"],
+    "sports":                ["sports", "team sports", "combat sports"],
+    "martial arts":          ["martial arts", "action", "combat sports"],
+    "gourmet":               ["gourmet", "slice of life"],
+    "medical":               ["medical", "drama"],
+    "workplace":             ["workplace", "slice of life", "drama"],
     "strategy game":         ["strategy game", "high stakes game", "psychological"],
-    "high stakes game":      ["high stakes game", "strategy game", "psychological", "thriller"],
-    "performing arts":       ["performing arts", "showbiz", "drama", "romance"],
-    "boys love":             ["boys love", "romance", "drama"],
-    "girls love":            ["girls love", "romance", "drama"],
-    "harem":                 ["harem", "romance", "comedy", "ecchi"],
-    "ecchi":                 ["ecchi", "comedy", "romance", "harem"],
-    "award winning":         ["award winning", "drama", "psychological"],
-    "avant garde":           ["avant garde", "psychological", "drama"],
-    "isekai":                ["isekai", "fantasy", "adventure", "reincarnation"],
+    "high stakes game":      ["high stakes game", "strategy game", "psychological"],
+    "performing arts":       ["performing arts", "showbiz", "drama"],
+    "boys love":             ["boys love", "romance"],
+    "girls love":            ["girls love", "romance"],
+    "harem":                 ["harem", "romance", "comedy"],
+    "ecchi":                 ["ecchi", "comedy", "romance"],
+    "award winning":         ["award winning", "drama"],
+    "avant garde":           ["avant garde", "psychological"],
+    "isekai":                ["isekai", "fantasy", "reincarnation"],
+    "mind games":            ["psychological", "strategy game", "suspense"],
 }
-
-# ── Intent → search_strategy mapping ─────────────────────────────────────────
 
 _INTENT_TO_STRATEGY = {
     "find_similar":   "reference",
@@ -112,154 +83,135 @@ _INTENT_TO_STRATEGY = {
 }
 
 
-# ── Simple reasoning node ─────────────────────────────────────────────────────
+def _extract_entry_tags(entry: dict) -> list:
+    raw = list(entry.get("tags", []) or []) + list(entry.get("genres", []) or [])
+    out = []
+    seen = set()
+    for t in raw:
+        tl = _clean_tag(t)
+        if tl and tl not in _SOURCE_TAGS and tl not in seen:
+            seen.add(tl)
+            out.append(tl)
+    return out
+
+
+def _resolve_core_tags(raw_tags: list) -> list:
+    """
+    Keep real catalog tags in core_tags; mood words like "cozy" or "dark" aren't
+    MAL tags directly, so they stay out of the strict core-tag gate (and get
+    mapped into expanded tags instead).
+    """
+    resolved = []
+    seen = set()
+    for t in raw_tags:
+        tl = _clean_tag(t)
+        if not tl:
+            continue
+        if tl in _SEMANTIC_FALLBACK and tl in {
+            "dark", "gritty", "bleak", "sad", "funny", "scary", "emotional",
+            "epic", "slow", "cozy", "chill", "relaxing", "comfort", "cute",
+            "complex", "feel-good", "violent", "romantic", "futuristic",
+            "magical", "wholesome", "melancholy", "uplifting", "depressing",
+            "happy", "thriller", "thrilling", "crime", "cooking", "game",
+            "robot", "magic",
+        }:
+            continue
+        if tl not in _SOURCE_TAGS and tl not in seen:
+            seen.add(tl)
+            resolved.append(tl)
+    return resolved
+
 
 def simple_reasoning_node(state: AgentState) -> AgentState:
-    """
-    Fast-path reasoning for low-complexity queries.
+    current_tags: list      = state.get("tags", [])
+    media_type: str         = state.get("type", "anime")
+    reference: str          = state.get("reference", "")
+    intent: str             = state.get("intent", "genre_search")
+    semantic_hints: list    = state.get("semantic_hints", [])
+    requested_formats: list = state.get("requested_formats", [])
+    query: str              = state.get("query", "")
+    reasoning_trace: list   = list(state.get("reasoning_trace", []))
 
-    Flow:
-        1. Expand base tags using dataset co-occurrence.
-        2. Merge reference title tags if reference is non-empty.
-        3. Apply user personalization if authenticated.
-        4. Deduplicate tags.
-        5. Set search_strategy = "tag_only".
-        6. Build model_input with all required keys.
-        7. Append a trace entry.
-
-    Args:
-        state: AgentState with tags, type, reference, intent, semantic_hints,
-               and reference_synopsis already populated by process_node.
-
-    Returns:
-        Updated AgentState with enriched tags, search_strategy, model_input,
-        and reasoning_trace.
-    """
-    current_tags: list = state.get("tags", [])
-    media_type: str    = state.get("type", "anime")
-    reference: str     = state.get("reference", "")
-    intent: str        = state.get("intent", "genre_search")
-    semantic_hints: list = state.get("semantic_hints", [])
-    reference_synopsis: str = state.get("reference_synopsis", "")
-    reasoning_trace: list = list(state.get("reasoning_trace", []))
-    
-    # User context fields
-    is_authenticated: bool = state.get("is_authenticated", False)
-    user_preferences: dict = state.get("user_preferences") or {}
+    is_authenticated: bool     = state.get("is_authenticated", False)
+    user_preferences: dict     = state.get("user_preferences") or {}
     conversation_context: dict = state.get("conversation_context") or {}
 
-    # ── Step 1: Expand base tags using dataset co-occurrence ───────────────
+    core_tags = _resolve_core_tags(current_tags)
     expanded = expand_tags(current_tags, media_type=media_type)
 
-    # ── Step 2: Merge reference title tags if reference is non-empty ───────
-    if reference:
-        ref_tags = get_reference_tags(reference, media_type=media_type)
-        expanded.extend(ref_tags)
-
-    # ── Step 3: Apply user personalization if authenticated ────────────────
     if is_authenticated:
-        # Add preferred genres as tags if not already present
-        preferred_genres = user_preferences.get("preferred_genres", [])
-        for genre in preferred_genres:
-            if genre.lower() not in [tag.lower() for tag in expanded]:
-                expanded.append(genre)
-        
-        # Remove avoided genres
-        avoided_genres = user_preferences.get("avoided_genres", [])
-        avoided_lower = [genre.lower() for genre in avoided_genres]
-        expanded = [tag for tag in expanded if tag.lower() not in avoided_lower]
-        
+        preferred = user_preferences.get("preferred_genres", [])
+        avoided_lower = {g.lower() for g in user_preferences.get("avoided_genres", [])}
+        for genre in preferred:
+            gl = genre.lower()
+            if gl not in {t.lower() for t in expanded}:
+                expanded.append(gl)
+        expanded = [t for t in expanded if t.lower() not in avoided_lower]
+        core_tags = [t for t in core_tags if t.lower() not in avoided_lower]
         reasoning_trace.append(
-            f"[simple_reasoning_node] Applied user personalization: "
-            f"added {len(preferred_genres)} preferred genres, "
-            f"filtered {len(avoided_genres)} avoided genres."
+            f"[simple_reasoning_node] Applied personalization: "
+            f"+{len(preferred)} preferred, filtered {len(avoided_lower)} avoided."
         )
 
-    # ── Step 4: Deduplicate while preserving order ─────────────────────────
     deduped_tags = deduplicate(expanded)
+    search_strategy = "tag_only" if core_tags else "semantic"
 
-    # ── Step 5: Set search strategy ────────────────────────────────────────
-    search_strategy = "tag_only"
-
-    # ── Step 6: Build model_input with all required keys ───────────────────
     model_input = {
-        "tags":               deduped_tags,
-        "type":               media_type,
-        "reference":          reference,
-        "intent":             intent,
-        "semantic_hints":     semantic_hints,
-        "search_strategy":    search_strategy,
-        "reference_synopsis": reference_synopsis,
-        "complexity":         "simple",
-        # User context for personalization
-        "is_authenticated":   is_authenticated,
-        "user_preferences":   user_preferences,
+        "query":                query,
+        "tags":                 deduped_tags,
+        "core_tags":            core_tags,
+        "reference_tags":       [],
+        "type":                 media_type,
+        "reference":            reference,
+        "requested_formats":    requested_formats,
+        "intent":               intent,
+        "semantic_hints":       semantic_hints,
+        "search_strategy":      search_strategy,
+        "reference_synopsis":   "",
+        "complexity":           "simple",
+        "is_authenticated":     is_authenticated,
+        "user_preferences":     user_preferences,
         "conversation_context": conversation_context,
     }
 
-    # ── Step 7: Append trace entry ─────────────────────────────────────────
     reasoning_trace.append(
-        f"[simple_reasoning_node] Expanded {len(current_tags)} base tag(s) to "
-        f"{len(deduped_tags)} tag(s) via co-occurrence. "
-        f"search_strategy={search_strategy!r}. "
-        f"reference={reference!r}. "
-        f"authenticated={is_authenticated}."
+        f"[simple_reasoning_node] Expanded {len(current_tags)} tag(s) to "
+        f"{len(deduped_tags)} via PMI (core={core_tags!r}). "
+        f"search_strategy={search_strategy!r}."
     )
 
-    # ── Update state ───────────────────────────────────────────────────────
-    state["tags"]             = deduped_tags
-    state["search_strategy"]  = search_strategy
-    state["model_input"]      = model_input
-    state["reasoning_trace"]  = reasoning_trace
-
+    state["tags"]            = deduped_tags
+    state["core_tags"]       = core_tags
+    state["search_strategy"] = search_strategy
+    state["model_input"]     = model_input
+    state["reasoning_trace"] = reasoning_trace
     return state
 
 
-# ── Deep reasoning node ───────────────────────────────────────────────────────
-
 def deep_reasoning_node(state: AgentState) -> AgentState:
-    """
-    Full multi-factor analysis for complex queries.
+    current_tags: list      = state.get("tags", [])
+    media_type: str         = state.get("type", "anime")
+    reference: str          = state.get("reference", "")
+    intent: str             = state.get("intent", "genre_search")
+    semantic_hints: list    = state.get("semantic_hints", [])
+    requested_formats: list = state.get("requested_formats", [])
+    query: str              = state.get("query", "")
+    reasoning_trace: list   = list(state.get("reasoning_trace", []))
 
-    Flow:
-        1. Expand base tags using dataset co-occurrence.
-        2. Translate semantic_hints into additional tags.
-        3. Apply user personalization if authenticated.
-        4. Look up reference synopsis from dataset when intent == "find_similar".
-        5. Set search_strategy based on intent mapping.
-        6. Build full model_input payload.
-        7. Deduplicate tags.
-        8. Append multiple trace entries.
-
-    Args:
-        state: AgentState with tags, type, reference, intent, semantic_hints,
-               and reference_synopsis already populated by process_node.
-
-    Returns:
-        Updated AgentState with enriched tags, search_strategy,
-        reference_synopsis, model_input, and reasoning_trace.
-    """
-    current_tags: list = state.get("tags", [])
-    media_type: str    = state.get("type", "anime")
-    reference: str     = state.get("reference", "")
-    intent: str        = state.get("intent", "genre_search")
-    semantic_hints: list = state.get("semantic_hints", [])
-    reference_synopsis: str = state.get("reference_synopsis", "")
-    reasoning_trace: list = list(state.get("reasoning_trace", []))
-    
-    # User context fields
-    is_authenticated: bool = state.get("is_authenticated", False)
-    user_preferences: dict = state.get("user_preferences") or {}
+    is_authenticated: bool     = state.get("is_authenticated", False)
+    user_preferences: dict     = state.get("user_preferences") or {}
     conversation_context: dict = state.get("conversation_context") or {}
 
-    # ── Step 1: Expand base tags using dataset co-occurrence ───────────────
+    # ── Step 1: Resolve explicit core tags & PMI expansion ──────────────────
+    core_tags = _resolve_core_tags(current_tags)
     expanded = expand_tags(current_tags, media_type=media_type)
     reasoning_trace.append(
-        f"[deep_reasoning_node] Step 1: Co-occurrence expansion — "
-        f"{len(current_tags)} base tag(s) → {len(expanded)} expanded tag(s)."
+        f"[deep_reasoning_node] Step 1: PMI expansion — "
+        f"{len(current_tags)} base tag(s) → {len(expanded)} expanded tag(s) "
+        f"(core={core_tags!r})."
     )
 
-    # ── Step 2: Translate semantic_hints into additional tags ──────────────
+    # ── Step 2: Translate semantic hints into expanded tags ─────────────────
     hint_tags_added = []
     for hint in semantic_hints:
         hint_lower = hint.lower()
@@ -269,125 +221,102 @@ def deep_reasoning_node(state: AgentState) -> AgentState:
                     if t not in expanded:
                         expanded.append(t)
                         hint_tags_added.append(t)
-
     reasoning_trace.append(
-        f"[deep_reasoning_node] Step 2: Semantic hint translation — "
-        f"hints={semantic_hints!r} → added tags={hint_tags_added!r}."
+        f"[deep_reasoning_node] Step 2: Semantic hints={semantic_hints!r} "
+        f"→ added={hint_tags_added!r}."
     )
 
-    # ── Step 3: Apply user personalization if authenticated ────────────────
+    # ── Step 3: Personalization ─────────────────────────────────────────────
     personalization_applied = False
     if is_authenticated:
-        # Add preferred genres as tags if not already present
-        preferred_genres = user_preferences.get("preferred_genres", [])
-        added_preferred = []
-        for genre in preferred_genres:
-            if genre.lower() not in [tag.lower() for tag in expanded]:
-                expanded.append(genre)
-                added_preferred.append(genre)
-        
-        # Remove avoided genres
-        avoided_genres = user_preferences.get("avoided_genres", [])
-        avoided_lower = [genre.lower() for genre in avoided_genres]
-        original_count = len(expanded)
-        expanded = [tag for tag in expanded if tag.lower() not in avoided_lower]
-        filtered_count = original_count - len(expanded)
-        
-        # Consider conversation context for deduplication hints
-        recent_results = conversation_context.get("recent_results", [])
-        if recent_results:
-            # Extract titles from recent results for deduplication later
-            recent_titles = [result.get("title", "") for result in recent_results[-10:]]
-            reasoning_trace.append(
-                f"[deep_reasoning_node] Step 3b: Found {len(recent_titles)} recent results for deduplication."
-            )
-        
+        preferred = user_preferences.get("preferred_genres", [])
+        avoided_lower = {g.lower() for g in user_preferences.get("avoided_genres", [])}
+        for genre in preferred:
+            gl = genre.lower()
+            if gl not in {t.lower() for t in expanded}:
+                expanded.append(gl)
+        expanded = [t for t in expanded if t.lower() not in avoided_lower]
+        core_tags = [t for t in core_tags if t.lower() not in avoided_lower]
         personalization_applied = True
         reasoning_trace.append(
-            f"[deep_reasoning_node] Step 3a: Applied user personalization — "
-            f"added {len(added_preferred)} preferred genres, "
-            f"filtered {filtered_count} avoided genre tags."
+            f"[deep_reasoning_node] Step 3: Applied personalization "
+            f"(+{len(preferred)} preferred, -{len(avoided_lower)} avoided)."
         )
 
-    # ── Step 4: Reference synopsis lookup when intent == "find_similar" ────
-    if intent == "find_similar":
-        dataset_path = _ANIME_PATH if media_type == "anime" else _MANGA_PATH
-        entries = _load_dataset(dataset_path)
+    # ── Step 4: Canonical reference lookup ──────────────────────────────────
+    reference_synopsis = ""
+    reference_tags = []
+    reference_found = None
+    notice = None
 
-        if not entries:
-            # Dataset file is missing or empty — skip lookup, log warning
+    if reference:
+        found_entry = find_reference_entry(reference, media_type=media_type)
+        if found_entry is not None:
+            reference_found = True
+            reference_synopsis = found_entry.get("synopsis", "") or ""
+            reference_tags = _extract_entry_tags(found_entry)
             reasoning_trace.append(
-                f"[deep_reasoning_node] WARNING: Dataset file not found or empty "
-                f"at {dataset_path}. Skipping reference synopsis lookup."
+                f"[deep_reasoning_node] Step 4: Matched {reference!r} → "
+                f"{found_entry.get('title')!r} ({found_entry.get('type')}, "
+                f"{found_entry.get('start_year')}). "
+                f"{len(reference_tags)} clean reference tag(s)."
             )
         else:
-            ref_lower = reference.lower().strip()
-            found_entry = None
-
-            for entry in entries:
-                candidates = [
-                    entry.get("title", ""),
-                    entry.get("title_english", ""),
-                    entry.get("title_japanese", ""),
-                ] + list(entry.get("title_synonyms", []) or [])
-
-                cleaned = [str(c).strip().lower() for c in candidates if c]
-
-                if ref_lower in cleaned:
-                    found_entry = entry
-                    break
-                if any(ref_lower in c for c in cleaned):
-                    found_entry = entry
-                    break
-
-            if found_entry is not None:
-                reference_synopsis = found_entry.get("synopsis", "") or ""
-                reasoning_trace.append(
-                    f"[deep_reasoning_node] Step 4: Found reference title "
-                    f"{reference!r} in dataset. Synopsis length: "
-                    f"{len(reference_synopsis)} chars."
+            reference_found = False
+            if core_tags or expanded:
+                notice = (
+                    f"We couldn't find \"{reference}\" yet, so here are "
+                    f"recommendations based on the tags in your search."
                 )
             else:
-                reference_synopsis = ""
-                reasoning_trace.append(
-                    f"[deep_reasoning_node] WARNING: Reference title {reference!r} "
-                    f"not found in dataset. Setting reference_synopsis to empty string."
+                notice = (
+                    f"We couldn't find \"{reference}\" yet, so here are "
+                    f"some popular, highly-rated picks to get you started."
                 )
+            reasoning_trace.append(
+                f"[deep_reasoning_node] Step 4: Title {reference!r} not found — "
+                f"falling back to {'tags' if (core_tags or expanded) else 'popular picks'}."
+            )
 
-    # ── Step 5: Set search_strategy based on intent ────────────────────────
-    search_strategy = _INTENT_TO_STRATEGY.get(intent, "tag_only")
+    # ── Step 5: Strategy selection ──────────────────────────────────────────
+    if reference and reference_found is False:
+        search_strategy = "hybrid" if (core_tags or expanded) else "popular_fallback"
+    else:
+        search_strategy = _INTENT_TO_STRATEGY.get(intent, "hybrid")
 
-    # ── Step 6: Deduplicate tags ───────────────────────────────────────────
     deduped_tags = deduplicate(expanded)
 
-    # ── Step 7: Build full model_input payload ─────────────────────────────
     model_input = {
-        "tags":               deduped_tags,
-        "type":               media_type,
-        "reference":          reference,
-        "intent":             intent,
-        "semantic_hints":     semantic_hints,
-        "search_strategy":    search_strategy,
-        "reference_synopsis": reference_synopsis,
-        "complexity":         "complex",
-        # User context for personalization
-        "is_authenticated":   is_authenticated,
-        "user_preferences":   user_preferences,
-        "conversation_context": conversation_context,
+        "query":                   query,
+        "tags":                    deduped_tags,
+        "core_tags":               core_tags,
+        "reference_tags":          reference_tags,
+        "type":                    media_type,
+        "reference":               reference,
+        "requested_formats":       requested_formats,
+        "intent":                  intent,
+        "semantic_hints":          semantic_hints,
+        "search_strategy":         search_strategy,
+        "reference_synopsis":      reference_synopsis,
+        "complexity":              "complex",
+        "is_authenticated":        is_authenticated,
+        "user_preferences":        user_preferences,
+        "conversation_context":    conversation_context,
         "personalization_applied": personalization_applied,
     }
 
     reasoning_trace.append(
         f"[deep_reasoning_node] Step 5: search_strategy={search_strategy!r} "
-        f"(intent={intent!r}). Final tag count: {len(deduped_tags)}. "
-        f"Personalization applied: {personalization_applied}."
+        f"(intent={intent!r}, tags={len(deduped_tags)}, core={len(core_tags)})."
     )
 
-    # ── Update state ───────────────────────────────────────────────────────
     state["tags"]               = deduped_tags
+    state["core_tags"]          = core_tags
+    state["reference_tags"]     = reference_tags
+    state["reference_found"]    = reference_found
+    state["notice"]             = notice
     state["search_strategy"]    = search_strategy
     state["reference_synopsis"] = reference_synopsis
     state["model_input"]        = model_input
     state["reasoning_trace"]    = reasoning_trace
-
     return state
