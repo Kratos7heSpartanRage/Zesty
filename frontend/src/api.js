@@ -1,12 +1,5 @@
-/**
- * api.js — Thin fetch wrapper for the Zesty backend.
- */
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
 
-const API_BASE = 'http://localhost:8000';
-
-/**
- * Get recommendations from the AI agent pipeline.
- */
 export async function getRecommendations(query, page = 0) {
   const res = await fetch(`${API_BASE}/recommend`, {
     method: 'POST',
@@ -22,10 +15,6 @@ export async function getRecommendations(query, page = 0) {
   return res.json();
 }
 
-/**
- * Fetch a shuffled batch of popular, high-rated anime & manga cards for the
- * endless Hero discovery deck.
- */
 export async function getDiscoverCards({ mediaType = 'all', limit = 20, exclude = [] } = {}) {
   const params = new URLSearchParams({
     media_type: mediaType,
@@ -39,9 +28,6 @@ export async function getDiscoverCards({ mediaType = 'all', limit = 20, exclude 
   return res.json();
 }
 
-/**
- * Health check — verify backend is reachable.
- */
 export async function checkHealth() {
   const res = await fetch(`${API_BASE}/health`);
   if (!res.ok) throw new Error('Backend unreachable');

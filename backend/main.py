@@ -20,6 +20,7 @@ The response includes:
   - has_more         : whether more results are available on the next page
 """
 
+import os
 import random
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query
@@ -41,8 +42,6 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-# ── App ────────────────────────────────────────────────────────────────────────
-
 app = FastAPI(
     title="Anime / Manga Recommendation Agent",
     description=(
@@ -55,19 +54,21 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
+_allowed_origins = ["*"] if _raw_origins == "*" else [o.strip() for o in _raw_origins.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
+    allow_credentials=_raw_origins != "*",
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# ── Request / Response schemas ─────────────────────────────────────────────────
-
 class QueryRequest(BaseModel):
     query: str
-    page: int = 0   # 0-indexed page number for Load More
+    page: int = 0
 
     model_config = {
         "json_schema_extra": {
@@ -102,8 +103,6 @@ class RecommendationResponse(BaseModel):
     has_more:         bool
     notice:           Optional[str] = None
 
-
-# ── Endpoints ──────────────────────────────────────────────────────────────────
 
 @app.get("/")
 def root():
@@ -170,7 +169,7 @@ def get_recommendations(body: QueryRequest):
             reasoning_trace=output.get("reasoning_trace", []),
             refinement_count=output.get("refinement_count", 0),
             page=body.page,
-            has_more=len(results) == 24,  # full page of 24 → assume more exist
+            has_more=len(results) == 24,
             notice=output.get("notice"),
         )
 
@@ -272,7 +271,6 @@ def discover_cards(
         raise HTTPException(status_code=404, detail=str(exc))
 
     candidates = [item for item in pool if item["key"] not in excluded]
-    # If the user has swiped through everything, wrap cleanly
     if len(candidates) < limit:
         candidates = pool
     random.shuffle(candidates)

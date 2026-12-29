@@ -1,0 +1,14 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+frontend
+docs
+data/*.csv
+data/*.ipynb
+data/*.pkl
+data/*.json
+*.log
+.env
