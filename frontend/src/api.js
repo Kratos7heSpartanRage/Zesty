@@ -1,17 +1,11 @@
 /**
  * api.js — Thin fetch wrapper for the Zesty backend.
- *
- * All calls target the FastAPI server running on port 8000.
- * No external HTTP libraries needed — just native fetch.
  */
 
 const API_BASE = 'http://localhost:8000';
 
 /**
  * Get recommendations from the AI agent pipeline.
- * @param {string} query — Natural language query (e.g. "dark anime like Death Note")
- * @param {number} page  — 0-indexed page number for Load More (default 0)
- * @returns {Promise<{results: Array, reasoning_trace: string[], refinement_count: number, page: number, has_more: boolean}>}
  */
 export async function getRecommendations(query, page = 0) {
   const res = await fetch(`${API_BASE}/recommend`, {
@@ -29,8 +23,24 @@ export async function getRecommendations(query, page = 0) {
 }
 
 /**
+ * Fetch a shuffled batch of popular, high-rated anime & manga cards for the
+ * endless Hero discovery deck.
+ */
+export async function getDiscoverCards({ mediaType = 'all', limit = 20, exclude = [] } = {}) {
+  const params = new URLSearchParams({
+    media_type: mediaType,
+    limit: String(limit),
+  });
+  if (exclude.length > 0) {
+    params.set('exclude', exclude.slice(-150).join(','));
+  }
+  const res = await fetch(`${API_BASE}/discover?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to load discovery cards');
+  return res.json();
+}
+
+/**
  * Health check — verify backend is reachable.
- * @returns {Promise<{status: string}>}
  */
 export async function checkHealth() {
   const res = await fetch(`${API_BASE}/health`);
