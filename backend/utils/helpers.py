@@ -89,6 +89,7 @@ def normalize_result(raw: Dict) -> Dict:
     """
     return {
         "title":            safe_get(raw, "title",            default="Unknown"),
+        "title_english":    raw.get("title_english", None),
         "image":            safe_get(raw, "image",            default=""),
         "synopsis":         safe_get(raw, "synopsis",         default="No synopsis available."),
         "score":            format_score(safe_get(raw, "score", default=0.0)),
@@ -96,4 +97,8 @@ def normalize_result(raw: Dict) -> Dict:
         # Optional fields — passed through as-is; None when absent
         "similarity_score": raw.get("similarity_score", None),
         "match_reason":     raw.get("match_reason",     None),
+        "url":              raw.get("url",              None),
+        "mal_id":           raw.get("mal_id",           None),
+        "format":           raw.get("format",           None),
+        "year":             raw.get("year",             None),
     }

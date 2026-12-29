@@ -100,6 +100,21 @@ def _get_model(media_type: str) -> Any:
     return _load_model(str(_ANIME_MODEL_PATH))
 
 
+def preload_models() -> None:
+    """Load both .pkl models and warm up the SentenceTransformer encoder at startup."""
+    shared_encoder = None
+    for path in (_ANIME_MODEL_PATH, _MANGA_MODEL_PATH):
+        if not path.exists():
+            continue
+        model = _load_model(str(path))
+        if hasattr(model, "preload_encoder"):
+            if shared_encoder is None:
+                shared_encoder = model.preload_encoder()
+            else:
+                # Share the same in-memory SentenceTransformer instance across both models
+                model._encoder = shared_encoder
+
+
 # ── Node ──────────────────────────────────────────────────────────────────────
 
 def recommend_node(state: AgentState) -> AgentState:
