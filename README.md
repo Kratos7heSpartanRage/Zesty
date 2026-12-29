@@ -648,10 +648,6 @@ pytest backend/tests/ --cov=backend --cov-report=html
 **Typical Refinement Distribution:**
 - 0 cycles: ~70% of queries (high quality on first attempt)
 
-## Contributors
-
-This project was developed as part of an AI and Knowledge Representation course project.
-
 ## License
 
 This project is for educational purposes.
