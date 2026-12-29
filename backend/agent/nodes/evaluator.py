@@ -38,7 +38,9 @@ def evaluator_node(state: AgentState) -> AgentState:
         extended by at least one entry.
     """
     results: list = state.get("results", [])
-    tags: list = state.get("tags", [])
+    # Evaluate against core user tags so noisy expanded tags don't trigger bogus refinements
+    core_tags: list = state.get("core_tags", [])
+    tags: list = core_tags if core_tags else state.get("tags", [])
     refinement_count: int = state.get("refinement_count", 0)
     reasoning_trace: list = list(state.get("reasoning_trace", []))
 

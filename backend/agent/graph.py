@@ -191,4 +191,5 @@ def run_agent(
         "reasoning_trace":  result.get("reasoning_trace", []),
         "refinement_count": result.get("refinement_count", 0),
         "is_authenticated": result.get("is_authenticated", False),
+        "notice":           result.get("notice", None),
     }

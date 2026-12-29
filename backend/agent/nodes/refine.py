@@ -105,6 +105,10 @@ def refine_node(state: AgentState) -> AgentState:
         "search_strategy":    search_strategy,
         "reference_synopsis": reference_synopsis,
         "complexity":         complexity,
+        "query":              model_input.get("query", state.get("query", "")),
+        "core_tags":          model_input.get("core_tags", state.get("core_tags", [])),
+        "reference_tags":     model_input.get("reference_tags", state.get("reference_tags", [])),
+        "requested_formats":  model_input.get("requested_formats", state.get("requested_formats", [])),
     })
 
     # ── Append trace entry ────────────────────────────────────────────────
