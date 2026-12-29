@@ -2,56 +2,57 @@ import './MemorySection.css';
 
 const FEATURES = [
   {
-    icon: '🧠',
+    code: '01',
     title: 'Preference Learning',
-    desc: 'Uses Exponential Moving Average (EMA) to learn your taste from ratings — boosting genres you love, suppressing ones you avoid.',
+    desc: 'Uses Exponential Moving Average (EMA) to learn taste from ratings — boosting preferred genres and suppressing avoided ones.',
   },
   {
-    icon: '💬',
+    code: '02',
     title: 'Conversation Context',
-    desc: 'Remembers your recent 5 queries and results, so recommendations get smarter with every interaction.',
+    desc: 'Tracks the 5 most recent queries and results to avoid repeating titles and sharpen follow-up recommendations.',
   },
   {
-    icon: '🔒',
+    code: '03',
     title: 'Privacy-First Storage',
-    desc: 'Built-in privacy manager with retention policies, audit logs, and GDPR-compliant data deletion. You stay in control.',
+    desc: 'Built-in retention policies, audit logs, and full GDPR-compliant account deletion controls.',
   },
   {
-    icon: '⚡',
+    code: '04',
     title: 'Personalization Weights',
-    desc: 'Preferred genres get a 1.5× boost, avoided genres get 0.3× suppression — applied in real-time during recommendation scoring.',
+    desc: 'Preferred genres receive a 1.5x boost and avoided genres a 0.3x multiplier during real-time ranking.',
   },
 ];
 
 const BUBBLES = [
-  'Action ★★★★★',
-  'Drama ★★★★',
-  'Psychological ★★★★★',
-  'Romance ★★★',
-  'Sci-Fi ★★★★',
-  'Horror ★★',
-  'Fantasy ★★★★★',
+  'Action · 5/5',
+  'Drama · 4/5',
+  'Psychological · 5/5',
+  'Romance · 3/5',
+  'Sci-Fi · 4/5',
+  'Horror · 2/5',
+  'Fantasy · 5/5',
 ];
 
 export default function MemorySection() {
   return (
     <section className="memory" id="memory">
       <div className="memory__content">
-        {/* Left: features */}
         <div className="memory__text">
           <p className="section-label">Personalization</p>
           <h2 className="section-title">
-            It <span className="gradient-text">Learns Your Taste</span>
+            Adapts to <span className="gradient-text">Your Taste</span>
           </h2>
           <p className="section-subtitle">
-            Sign in once, and the agent builds a preference profile that evolves
-            with every interaction. No manual setup required.
+            When signed in, the engine maintains a lightweight preference profile
+            that evolves alongside your searches and ratings.
           </p>
 
           <ul className="memory__features">
-            {FEATURES.map((f, i) => (
-              <li key={i} className="memory__feature">
-                <div className="memory__feature-icon">{f.icon}</div>
+            {FEATURES.map((f) => (
+              <li key={f.code} className="memory__feature">
+                <div className="memory__feature-icon" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-orange-light)' }}>
+                  {f.code}
+                </div>
                 <div>
                   <h4 className="memory__feature-title">{f.title}</h4>
                   <p className="memory__feature-desc">{f.desc}</p>
@@ -61,15 +62,16 @@ export default function MemorySection() {
           </ul>
         </div>
 
-        {/* Right: floating preference bubbles */}
         <div className="memory__visual">
           <div className="memory__bubble-container">
             {BUBBLES.map((b, i) => (
-              <div key={i} className={`memory__bubble memory__bubble--${i + 1}`}>
+              <div key={b} className={`memory__bubble memory__bubble--${i + 1}`}>
                 {b}
               </div>
             ))}
-            <div className="memory__brain">🧠</div>
+            <div className="memory__brain" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem', letterSpacing: '0.08em', fontWeight: 700 }}>
+              PROFILE
+            </div>
           </div>
         </div>
       </div>

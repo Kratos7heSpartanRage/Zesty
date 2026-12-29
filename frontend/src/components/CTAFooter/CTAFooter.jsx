@@ -2,18 +2,15 @@ import { useState, useEffect, useRef } from 'react';
 import './CTAFooter.css';
 
 const STATS = [
-  { value: 26000, suffix: '+', label: 'Titles in Database', color: 'violet' },
+  { value: 26783, suffix: '', label: 'Indexed Titles', color: 'violet' },
   { value: 7, suffix: '', label: 'Pipeline Nodes', color: 'cyan' },
-  { value: 3, suffix: '', label: 'AI Techniques', color: 'pink' },
-  { value: 2, suffix: '', label: 'Refinement Cycles', color: 'gold' },
+  { value: 5, suffix: '', label: 'Ranking Signals', color: 'pink' },
+  { value: 24, suffix: '', label: 'Results Per Page', color: 'gold' },
 ];
 
 const TECH = ['FastAPI', 'LangGraph', 'Sentence-BERT', 'React', 'Google OAuth', 'JWT RS256'];
 
-/**
- * Animated counter hook — counts up from 0 to target when visible.
- */
-function useCountUp(target, duration = 1500) {
+function useCountUp(target, duration = 1200) {
   const [count, setCount] = useState(0);
   const ref = useRef(null);
 
@@ -24,7 +21,7 @@ function useCountUp(target, duration = 1500) {
           const start = performance.now();
           const animate = (now) => {
             const progress = Math.min((now - start) / duration, 1);
-            const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
+            const eased = 1 - Math.pow(1 - progress, 3);
             setCount(Math.floor(eased * target));
             if (progress < 1) requestAnimationFrame(animate);
           };
@@ -32,7 +29,7 @@ function useCountUp(target, duration = 1500) {
           observer.disconnect();
         }
       },
-      { threshold: 0.5 }
+      { threshold: 0.4 }
     );
 
     if (ref.current) observer.observe(ref.current);
@@ -54,35 +51,25 @@ function StatItem({ value, suffix, label, color }) {
   );
 }
 
-export default function CTAFooter() {
-  const scrollTo = (id) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
-  };
-
+export default function CTAFooter({ onStartDiscovering }) {
   return (
     <footer className="cta-footer" id="footer">
-      {/* ── Stats ─────────────────────────────────────────────────────── */}
       <div className="cta-footer__stats">
-        {STATS.map((s, i) => (
-          <StatItem key={i} {...s} />
+        {STATS.map((s) => (
+          <StatItem key={s.label} {...s} />
         ))}
       </div>
 
-      {/* ── CTA ───────────────────────────────────────────────────────── */}
       <div className="cta-footer__cta">
         <h2>
-          Ready to Find Your Next{' '}
-          <span className="gradient-text">Obsession</span>?
+          Ready to explore <span className="gradient-text">your next favorite</span>?
         </h2>
-        <p>
-          Tell the agent what you're in the mood for. It'll handle the rest.
-        </p>
-        <button className="btn-primary" onClick={() => scrollTo('recommend')}>
-          🎯 Start Discovering
+        <p>Describe what you want to watch or read and browse tailored picks.</p>
+        <button className="btn-primary" onClick={onStartDiscovering} type="button">
+          Open Discover
         </button>
       </div>
 
-      {/* ── Bottom bar ────────────────────────────────────────────────── */}
       <div className="cta-footer__bottom">
         <span className="cta-footer__brand">
           <span className="gradient-text">Zesty</span> Recommender

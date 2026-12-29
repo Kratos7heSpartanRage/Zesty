@@ -3,40 +3,40 @@ import './PipelineStory.css';
 
 const PIPELINE_NODES = [
   {
-    icon: '🔍',
+    step: '01',
     title: 'Process Query',
     node: 'process_node',
-    desc: 'Parses your natural language query to extract tags, detect anime/manga type, identify reference titles, classify intent, and compute a complexity score.',
+    desc: 'Parses natural-language queries to extract genre/mood tags, detect anime or manga type, identify reference titles, detect explicit format asks, and score complexity.',
   },
   {
-    icon: '🧠',
+    step: '02',
     title: 'Reasoning Engine',
     node: 'simple_reasoning_node / deep_reasoning_node',
-    desc: 'Routes to simple or deep reasoning based on complexity. Expands tags via co-occurrence data, translates semantic hints, and looks up reference synopses.',
+    desc: 'Routes to fast or deep reasoning based on complexity. Expands tags via PMI co-occurrence, translates hints, and resolves canonical Season 1 reference entries.',
   },
   {
-    icon: '⚡',
-    title: 'Recommend',
+    step: '03',
+    title: 'Hybrid Recommend',
     node: 'recommend_node',
-    desc: 'Loads the pre-trained Sentence-BERT model, computes semantic + Jaccard + popularity scores, applies personalization weights, and ranks 26,000+ titles.',
+    desc: 'Scores 26,000+ entries using Sentence-BERT semantic cosine, IDF-weighted tag overlap, Bayesian quality rating, log-scaled popularity, and format multipliers.',
   },
   {
-    icon: '📊',
+    step: '04',
     title: 'Evaluate Quality',
     node: 'evaluator_node',
-    desc: 'Self-reflection step: measures coverage, diversity, and average score. Decides whether results meet quality thresholds or need refinement.',
+    desc: 'Measures core tag coverage, genre diversity, and average rating. Flags low-coverage or thin result sets for automatic refinement.',
   },
   {
-    icon: '🔄',
-    title: 'Refine (Loop)',
+    step: '05',
+    title: 'Refine Loop',
     node: 'refine_node',
-    desc: 'If quality is low, applies 3 strategies: add uncovered tags, switch search strategy, or relax strictness. Loops back to recommend (max 2 cycles).',
+    desc: 'Applies targeted fallbacks when quality is below threshold: adds uncovered tags, switches strategy, or relaxes strictness (max 2 cycles).',
   },
   {
-    icon: '✨',
-    title: 'Output',
+    step: '06',
+    title: 'Normalize & Return',
     node: 'output_node',
-    desc: 'Normalizes the final results into the response schema with title, image, synopsis, score, genres, similarity score, and match reason.',
+    desc: 'Formats the final page of 24 deduplicated entries with English/romaji titles, covers, MyAnimeList links, scores, synopses, and reasoning traces.',
   },
 ];
 
@@ -52,7 +52,7 @@ export default function PipelineStory() {
           }
         });
       },
-      { threshold: 0.3 }
+      { threshold: 0.25 }
     );
 
     nodesRef.current.forEach((el) => {
@@ -65,14 +65,14 @@ export default function PipelineStory() {
   return (
     <section className="pipeline" id="pipeline">
       <div className="pipeline__header">
-        <p className="section-label">How It Works</p>
+        <p className="section-label">Architecture</p>
         <h2 className="section-title">
-          A <span className="gradient-text">7-Node AI Pipeline</span>
-          <br />That Thinks Before It Recommends
+          A <span className="gradient-text">7-Node Pipeline</span>
+          <br />Behind Every Recommendation
         </h2>
         <p className="section-subtitle" style={{ margin: '0 auto' }}>
-          Your query flows through a LangGraph pipeline that parses, reasons, recommends,
-          evaluates, and self-refines — producing explainable, high-quality picks.
+          Each query passes through parsing, reasoning, hybrid ranking, evaluation,
+          and bounded refinement to deliver clean, explainable picks.
         </p>
       </div>
 
@@ -80,13 +80,15 @@ export default function PipelineStory() {
         <div className="pipeline__line" />
         {PIPELINE_NODES.map((node, i) => (
           <div
-            key={i}
+            key={node.step}
             className="pipeline__node"
             ref={(el) => (nodesRef.current[i] = el)}
           >
             <div className="pipeline__dot" />
             <div className="pipeline__card">
-              <span className="pipeline__icon">{node.icon}</span>
+              <span className="pipeline__icon" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-orange-light)' }}>
+                STEP {node.step}
+              </span>
               <h3 className="pipeline__card-title">{node.title}</h3>
               <p className="pipeline__card-node">{node.node}</p>
               <p className="pipeline__card-desc">{node.desc}</p>
