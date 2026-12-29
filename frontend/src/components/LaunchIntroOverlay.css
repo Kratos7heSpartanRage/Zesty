@@ -1,0 +1,246 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   LaunchIntroOverlay — Glitch-Free 7-Card Fanned Reveal (Cool + Warm Palette)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 36px 20px 42px;
+  background: var(--bg-primary);
+  overflow: hidden;
+  transition: opacity 0.48s ease, transform 0.48s ease, filter 0.48s ease;
+}
+
+.intro-overlay--exit {
+  opacity: 0;
+  transform: scale(1.02);
+  filter: blur(4px);
+  pointer-events: none;
+}
+
+.intro-overlay__bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 56% 58% at 8% 42%, rgba(114, 64, 218, 0.18), transparent 64%),
+    radial-gradient(ellipse 56% 58% at 92% 46%, rgba(248, 116, 30, 0.24), transparent 64%),
+    radial-gradient(ellipse 36% 42% at 50% 48%, rgba(196, 72, 142, 0.08), transparent 66%),
+    var(--bg-primary);
+  pointer-events: none;
+}
+
+.intro-overlay__stage {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.intro-overlay__deck {
+  position: relative;
+  width: 215px;
+  height: 305px;
+}
+
+.intro-card {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid rgba(190, 180, 255, 0.32);
+  background: var(--bg-tertiary);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.62);
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.94);
+  will-change: transform, opacity;
+  animation-fill-mode: forwards;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-duration: 0.92s;
+}
+
+/* 7 staggered cards peeling open smoothly into a balanced wide fan */
+.intro-card--slot-0 { z-index: 1; animation-name: fanOuterLeft;  animation-delay: 0.16s; }
+.intro-card--slot-1 { z-index: 2; animation-name: fanOuterRight; animation-delay: 0.54s; }
+.intro-card--slot-2 { z-index: 3; animation-name: fanFarLeft;    animation-delay: 0.92s; }
+.intro-card--slot-3 { z-index: 4; animation-name: fanFarRight;   animation-delay: 1.30s; }
+.intro-card--slot-4 { z-index: 5; animation-name: fanMidLeft;    animation-delay: 1.68s; }
+.intro-card--slot-5 { z-index: 6; animation-name: fanMidRight;   animation-delay: 2.06s; }
+.intro-card--slot-6 { z-index: 7; animation-name: fanCenter;     animation-delay: 2.44s; }
+
+@keyframes fanOuterLeft {
+  0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.94) rotate(0deg); }
+  26%  { opacity: 1; transform: translate3d(0, 0, 0) scale(0.98) rotate(0deg); }
+  100% { opacity: 0.74; transform: translate3d(-375px, 48px, 0) scale(0.72) rotate(-20deg); }
+}
+
+@keyframes fanOuterRight {
+  0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.94) rotate(0deg); }
+  26%  { opacity: 1; transform: translate3d(0, 0, 0) scale(0.98) rotate(0deg); }
+  100% { opacity: 0.74; transform: translate3d(375px, 48px, 0) scale(0.72) rotate(20deg); }
+}
+
+@keyframes fanFarLeft {
+  0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.95) rotate(0deg); }
+  26%  { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  100% { opacity: 0.86; transform: translate3d(-252px, 28px, 0) scale(0.81) rotate(-13deg); }
+}
+
+@keyframes fanFarRight {
+  0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.95) rotate(0deg); }
+  26%  { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  100% { opacity: 0.86; transform: translate3d(252px, 28px, 0) scale(0.81) rotate(13deg); }
+}
+
+@keyframes fanMidLeft {
+  0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.95) rotate(0deg); }
+  26%  { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  100% { opacity: 0.95; transform: translate3d(-128px, 12px, 0) scale(0.91) rotate(-6.5deg); }
+}
+
+@keyframes fanMidRight {
+  0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.95) rotate(0deg); }
+  26%  { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  100% { opacity: 0.95; transform: translate3d(128px, 12px, 0) scale(0.91) rotate(6.5deg); }
+}
+
+@keyframes fanCenter {
+  0%   { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.92); }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, -6px, 0) scale(1.04);
+    box-shadow: 0 0 42px rgba(139, 124, 246, 0.36), 0 26px 56px rgba(0, 0, 0, 0.65);
+    border-color: rgba(180, 168, 255, 0.72);
+  }
+}
+
+.intro-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.intro-card__shade {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 28px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: linear-gradient(transparent, rgba(10, 10, 15, 0.95));
+}
+
+.intro-card__tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent-cool-light);
+}
+
+.intro-card__title {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.intro-overlay__brand {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  /* Reveal dramatically after the first 3 cards have already fanned out */
+  animation: introBrandRise 0.85s cubic-bezier(0.22, 1, 0.36, 1) 1.55s backwards;
+}
+
+@keyframes introBrandRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.intro-overlay__brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.intro-overlay__logo {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  filter: saturate(1.15) brightness(1.06);
+  border: 2px solid rgba(255, 162, 74, 0.82);
+  box-shadow: 0 0 24px rgba(248, 118, 30, 0.44), 0 0 34px rgba(118, 66, 224, 0.24);
+}
+
+.intro-overlay__wordmark {
+  font-family: var(--font-brand);
+  font-style: normal;
+  font-weight: 800;
+  font-size: 3.1rem;
+  letter-spacing: 0.03em;
+  line-height: 0.92;
+  background: linear-gradient(135deg, #ffe7c4 0%, #ff9d42 46%, #f05d3b 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 0 18px rgba(248, 120, 35, 0.36));
+}
+
+.intro-overlay__bar-accent {
+  width: 150px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #8b5cf6, #f472b6, #f97316, transparent);
+}
+
+.intro-overlay__tagline {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1020px) {
+  .intro-card--slot-0,
+  .intro-card--slot-1 { display: none; }
+}
+
+@media (max-width: 720px) {
+  .intro-overlay__deck { width: 155px; height: 225px; }
+  .intro-card--slot-2,
+  .intro-card--slot-3 { display: none; }
+  @keyframes fanMidLeft {
+    0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.92); }
+    100% { opacity: 0.9; transform: translate3d(-86px, 14px, 0) scale(0.86) rotate(-10deg); }
+  }
+  @keyframes fanMidRight {
+    0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.92); }
+    100% { opacity: 0.9; transform: translate3d(86px, 14px, 0) scale(0.86) rotate(10deg); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-card {
+    animation-duration: 0.01ms !important;
+  }
+}
