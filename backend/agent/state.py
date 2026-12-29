@@ -58,6 +58,13 @@ class AgentState(TypedDict):
     # ── Pagination ────────────────────────────────────────────────────────
     page: int                    # 0-indexed page for Load More
 
+    # ── Calibrated matching metadata ──────────────────────────────────────
+    core_tags: List[str]          # explicit user tags (for precision gating)
+    reference_tags: List[str]     # clean tags from matched canonical reference
+    requested_formats: List[str]  # explicit format asks (e.g. ["movie"])
+    reference_found: Optional[bool]
+    notice: Optional[str]         # user-facing notice (no "dataset" jargon)
+
     # ── New: Explainability ───────────────────────────────────────────────
     reasoning_trace: List[str]   # human-readable log of decisions made
 
@@ -131,6 +138,12 @@ def initial_state(
         quality_report={},
         # pagination
         page=page,
+        # calibrated matching metadata
+        core_tags=[],
+        reference_tags=[],
+        requested_formats=[],
+        reference_found=None,
+        notice=None,
         # explainability
         reasoning_trace=[],
         # user context
