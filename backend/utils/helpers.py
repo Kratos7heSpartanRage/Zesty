@@ -94,7 +94,6 @@ def normalize_result(raw: Dict) -> Dict:
         "synopsis":         safe_get(raw, "synopsis",         default="No synopsis available."),
         "score":            format_score(safe_get(raw, "score", default=0.0)),
         "genres":           safe_get(raw, "genres",           default=[]),
-        # Optional fields — passed through as-is; None when absent
         "similarity_score": raw.get("similarity_score", None),
         "match_reason":     raw.get("match_reason",     None),
         "url":              raw.get("url",              None),

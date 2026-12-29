@@ -24,8 +24,6 @@ import uuid
 from pydantic import BaseModel, Field
 
 
-# ── Data Models ────────────────────────────────────────────────────────────────
-
 @dataclass
 class SessionConfig:
     """Configuration for JWT session management."""
@@ -43,8 +41,8 @@ class JWTToken(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "Bearer"
-    expires_in: int  # seconds until expiration
-    expires_at: datetime  # absolute expiration time
+    expires_in: int
+    expires_at: datetime
     session_id: str
 
 
@@ -71,8 +69,6 @@ class RefreshTokenData(BaseModel):
     last_used: datetime
 
 
-# ── Session Manager ────────────────────────────────────────────────────────────
-
 class SessionManager:
     """
     JWT session manager with secure token handling.
@@ -95,16 +91,14 @@ class SessionManager:
         self.config = config
         self._private_key = None
         self._public_key = None
-        self._refresh_tokens: Dict[str, RefreshTokenData] = {}  # In-memory storage for now
-        self._active_sessions: Dict[str, SessionContext] = {}  # Session cache
+        self._refresh_tokens: Dict[str, RefreshTokenData] = {}
+        self._active_sessions: Dict[str, SessionContext] = {}
         
-        # Generate or load RSA key pair for JWT signing
         self._initialize_keys()
     
     def _initialize_keys(self):
         """Initialize RSA or EC key pair for JWT signing."""
         if self.config.jwt_algorithm in ["RS256", "RS384", "RS512"]:
-            # Generate RSA key pair
             private_key = rsa.generate_private_key(
                 public_exponent=65537,
                 key_size=2048,
@@ -122,15 +116,13 @@ class SessionManager:
                 format=serialization.PublicFormat.SubjectPublicKeyInfo
             )
         elif self.config.jwt_algorithm in ["ES256", "ES384", "ES512"]:
-            # Generate EC key pair
             from cryptography.hazmat.primitives.asymmetric import ec
             
-            # Choose curve based on algorithm
             if self.config.jwt_algorithm == "ES256":
                 curve = ec.SECP256R1()
             elif self.config.jwt_algorithm == "ES384":
                 curve = ec.SECP384R1()
-            else:  # ES512
+            else:
                 curve = ec.SECP521R1()
             
             private_key = ec.generate_private_key(curve, default_backend())
@@ -146,7 +138,6 @@ class SessionManager:
                 format=serialization.PublicFormat.SubjectPublicKeyInfo
             )
         else:
-            # For HMAC algorithms, use the secret key directly
             self._private_key = self.config.jwt_secret_key.encode('utf-8')
             self._public_key = self._private_key
     
@@ -165,40 +156,35 @@ class SessionManager:
         now = datetime.now(timezone.utc)
         session_id = str(uuid.uuid4())
         
-        # Calculate expiration times
         access_expires_at = now + timedelta(hours=self.config.token_expiry_hours)
         refresh_expires_at = now + timedelta(days=self.config.refresh_token_expiry_days)
         
-        # Create JWT payload
         payload = {
-            "sub": user_profile.user_id,  # Subject (user ID)
-            "iat": int(now.timestamp()),  # Issued at
-            "exp": int(access_expires_at.timestamp()),  # Expiration
-            "iss": self.config.issuer,  # Issuer
-            "aud": self.config.audience,  # Audience
+            "sub": user_profile.user_id,
+            "iat": int(now.timestamp()),
+            "exp": int(access_expires_at.timestamp()),
+            "iss": self.config.issuer,
+            "aud": self.config.audience,
             "session_id": session_id,
             "email": user_profile.email,
             "display_name": user_profile.display_name,
             "preferences": user_profile.preferences,
             "privacy_settings": user_profile.privacy_settings,
-            "jti": str(uuid.uuid4())  # JWT ID for uniqueness
+            "jti": str(uuid.uuid4())
         }
         
-        # Generate access token
         access_token = jwt.encode(
             payload,
             self._private_key,
             algorithm=self.config.jwt_algorithm
         )
         
-        # Generate secure refresh token
         refresh_token = self._generate_refresh_token(
             user_profile.user_id,
             session_id,
             refresh_expires_at
         )
         
-        # Create session context for caching
         session_context = SessionContext(
             user_id=user_profile.user_id,
             session_id=session_id,
@@ -211,10 +197,8 @@ class SessionManager:
             is_valid=True
         )
         
-        # Cache the session
         self._active_sessions[session_id] = session_context
         
-        # Clean up old sessions if user exceeds concurrent session limit
         self._enforce_session_limits(user_profile.user_id)
         
         return JWTToken(
@@ -238,7 +222,6 @@ class SessionManager:
         Requirements: 1.5, 2.1
         """
         try:
-            # Decode and validate JWT token
             payload = jwt.decode(
                 token,
                 self._public_key,
@@ -254,33 +237,26 @@ class SessionManager:
                 }
             )
             
-            # Extract session information
             session_id = payload.get("session_id")
             if not session_id:
                 return None
             
-            # Check if session is in cache and still valid
             if session_id in self._active_sessions:
                 session_context = self._active_sessions[session_id]
                 if session_context.is_valid and session_context.expires_at > datetime.now(timezone.utc):
                     return session_context
                 else:
-                    # Remove invalid session from cache
                     del self._active_sessions[session_id]
                     return None
             
-            # Check if session was explicitly invalidated by checking if refresh tokens exist
-            # If no refresh tokens exist for this session, it was likely invalidated
             session_has_refresh_token = any(
                 refresh_data.session_id == session_id 
                 for refresh_data in self._refresh_tokens.values()
             )
             
             if not session_has_refresh_token:
-                # Session was invalidated, don't recreate it
                 return None
             
-            # Create session context from token payload
             session_context = SessionContext(
                 user_id=payload["sub"],
                 session_id=session_id,
@@ -293,7 +269,6 @@ class SessionManager:
                 is_valid=True
             )
             
-            # Cache the session
             self._active_sessions[session_id] = session_context
             
             return session_context
@@ -318,10 +293,8 @@ class SessionManager:
         Requirements: 2.3
         """
         try:
-            # Hash the refresh token to find stored data
             token_hash = self._hash_refresh_token(refresh_token)
             
-            # Find refresh token data
             refresh_data = None
             for stored_hash, data in self._refresh_tokens.items():
                 if stored_hash == token_hash:
@@ -331,28 +304,21 @@ class SessionManager:
             if not refresh_data:
                 return None
             
-            # Check if refresh token is expired
             if refresh_data.expires_at <= datetime.now(timezone.utc):
-                # Remove expired refresh token
                 del self._refresh_tokens[token_hash]
                 return None
             
-            # Update last used timestamp
             refresh_data.last_used = datetime.now(timezone.utc)
             
-            # Get user profile information (in a real implementation, this would come from database)
-            # For now, create a minimal profile from session data
             from backend.services.authentication import UserProfile
             
-            # Find the session context to get user information
             session_context = self._active_sessions.get(refresh_data.session_id)
             if not session_context:
                 return None
             
-            # Create a minimal user profile for token generation
             user_profile = UserProfile(
                 user_id=refresh_data.user_id,
-                google_id="",  # Not needed for refresh
+                google_id="",
                 email=session_context.email,
                 display_name=session_context.display_name,
                 preferences=session_context.preferences,
@@ -362,7 +328,6 @@ class SessionManager:
                 is_active=True
             )
             
-            # Generate new access token (reuse existing session_id)
             now = datetime.now(timezone.utc)
             access_expires_at = now + timedelta(hours=self.config.token_expiry_hours)
             
@@ -386,13 +351,12 @@ class SessionManager:
                 algorithm=self.config.jwt_algorithm
             )
             
-            # Update session context in cache
             session_context.expires_at = access_expires_at
             session_context.issued_at = now
             
             return JWTToken(
                 access_token=access_token,
-                refresh_token=refresh_token,  # Keep the same refresh token
+                refresh_token=refresh_token,
                 expires_in=int((access_expires_at - now).total_seconds()),
                 expires_at=access_expires_at,
                 session_id=refresh_data.session_id
@@ -412,11 +376,9 @@ class SessionManager:
             True if session was invalidated successfully
         """
         try:
-            # Remove from active sessions cache
             if session_id in self._active_sessions:
                 del self._active_sessions[session_id]
             
-            # Remove associated refresh tokens
             tokens_to_remove = []
             for token_hash, refresh_data in self._refresh_tokens.items():
                 if refresh_data.session_id == session_id:
@@ -440,7 +402,6 @@ class SessionManager:
         now = datetime.now(timezone.utc)
         cleaned_count = 0
         
-        # Clean up expired sessions
         expired_sessions = []
         for session_id, session_context in self._active_sessions.items():
             if session_context.expires_at <= now or not session_context.is_valid:
@@ -450,7 +411,6 @@ class SessionManager:
             del self._active_sessions[session_id]
             cleaned_count += 1
         
-        # Clean up expired refresh tokens
         expired_tokens = []
         for token_hash, refresh_data in self._refresh_tokens.items():
             if refresh_data.expires_at <= now:
@@ -491,13 +451,10 @@ class SessionManager:
         Returns:
             Secure refresh token string
         """
-        # Generate cryptographically secure random token
         token = secrets.token_urlsafe(32)
         
-        # Hash the token for storage
         token_hash = self._hash_refresh_token(token)
         
-        # Store refresh token data
         refresh_data = RefreshTokenData(
             token_hash=token_hash,
             user_id=user_id,
@@ -533,10 +490,8 @@ class SessionManager:
         user_sessions = self.get_user_sessions(user_id)
         
         if len(user_sessions) > self.config.max_concurrent_sessions:
-            # Sort by issued_at to find oldest sessions
             user_sessions.sort(key=lambda s: s.issued_at)
             
-            # Remove oldest sessions to stay within limit
             sessions_to_remove = len(user_sessions) - self.config.max_concurrent_sessions
             for i in range(sessions_to_remove):
                 session_to_remove = user_sessions[i]
@@ -560,11 +515,8 @@ class SessionManager:
         now = datetime.now(timezone.utc)
         time_until_expiry = session_context.expires_at - now
         
-        # Refresh if token expires within 2 hours
         return time_until_expiry <= timedelta(hours=2)
 
-
-# ── Utility Functions ──────────────────────────────────────────────────────────
 
 def create_session_manager(
     jwt_secret_key: str,

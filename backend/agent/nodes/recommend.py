@@ -47,8 +47,7 @@ from typing import Any, Dict, List
 
 from backend.agent.state import AgentState
 
-# ── Model file paths ──────────────────────────────────────────────────────────
-_BASE_DIR = Path(__file__).resolve().parents[3]   # project root
+_BASE_DIR = Path(__file__).resolve().parents[3]
 
 _ANIME_MODEL_PATH = Path(
     os.environ.get("ANIME_MODEL_PATH", _BASE_DIR / "data" / "anime_recommender.pkl")
@@ -58,9 +57,7 @@ _MANGA_MODEL_PATH = Path(
 )
 
 
-# ── Model loader ──────────────────────────────────────────────────────────────
-
-@lru_cache(maxsize=2)   # load each model at most once per process lifetime
+@lru_cache(maxsize=2)
 def _load_model(model_path: str) -> Any:
     """
     Load a joblib/pickle model from disk. Cached so the file is read only once.
@@ -111,11 +108,8 @@ def preload_models() -> None:
             if shared_encoder is None:
                 shared_encoder = model.preload_encoder()
             else:
-                # Share the same in-memory SentenceTransformer instance across both models
                 model._encoder = shared_encoder
 
-
-# ── Node ──────────────────────────────────────────────────────────────────────
 
 def recommend_node(state: AgentState) -> AgentState:
     """
@@ -154,16 +148,12 @@ def recommend_node(state: AgentState) -> AgentState:
     model_input: Dict[str, Any] = state.get("model_input", {})
     page: int = state.get("page", 0)
 
-    # User context fields
     is_authenticated: bool = state.get("is_authenticated", False)
     personalization_weights: Dict[str, float] = state.get("personalization_weights") or {}
     conversation_context: Dict[str, Any] = state.get("conversation_context") or {}
 
-    # ── Choose the input payload ───────────────────────────────────────────
-    # Use the enriched model_input built by the reasoning node when available;
-    # fall back to the legacy flat payload for backwards compatibility.
     if model_input:
-        input_data = dict(model_input)  # copy so we can add page
+        input_data = dict(model_input)
         payload_format = "enriched"
     else:
         input_data = {
@@ -173,20 +163,16 @@ def recommend_node(state: AgentState) -> AgentState:
         }
         payload_format = "legacy"
 
-    # Always inject the page so the model can paginate
     input_data["page"] = page
 
-    # ── Append reasoning trace entry ───────────────────────────────────────
     reasoning_trace: List[str] = state.get("reasoning_trace", [])
     reasoning_trace.append(
         f"recommend_node: using {payload_format} payload format "
         f"({'model_input was populated' if payload_format == 'enriched' else 'model_input was empty — falling back to legacy {tags, type, reference} format'})."
     )
 
-    # ── Load model (first call reads disk; subsequent calls use lru_cache) ─
     model = _get_model(media_type)
 
-    # ── Validate the model exposes the expected interface ──────────────────
     if not hasattr(model, "recommend"):
         raise AttributeError(
             f"recommend_node: Loaded model does not have a .recommend() method. "
@@ -194,7 +180,6 @@ def recommend_node(state: AgentState) -> AgentState:
             f"a recommend(input_data: dict) -> list method."
         )
 
-    # ── Call the model ─────────────────────────────────────────────────────
     try:
         raw_results = model.recommend(input_data)
     except Exception as exc:
@@ -203,14 +188,12 @@ def recommend_node(state: AgentState) -> AgentState:
             f"Input was: {input_data}\nError: {exc}"
         ) from exc
 
-    # ── Validate results ───────────────────────────────────────────────────
     if not isinstance(raw_results, list):
         raise RuntimeError(
             f"recommend_node: model.recommend() must return a list, "
             f"got {type(raw_results)} instead."
         )
 
-    # ── Apply personalization for authenticated users ──────────────────────
     personalized_results = raw_results
     if is_authenticated and personalization_weights:
         personalized_results = _apply_personalization_weights(
@@ -221,7 +204,6 @@ def recommend_node(state: AgentState) -> AgentState:
             f"using {len(personalization_weights)} genre weights."
         )
 
-    # ── Deduplicate against user history ───────────────────────────────────
     final_results = personalized_results
     if is_authenticated and conversation_context:
         recent_results = conversation_context.get("recent_results", [])
@@ -259,22 +241,18 @@ def _apply_personalization_weights(
     weighted_results = []
     
     for result in results:
-        # Make a copy to avoid modifying the original
         weighted_result = result.copy()
         original_score = float(result.get("score", 0.0))
         
-        # Calculate weighted score based on genres
         genres = result.get("genres", [])
         if isinstance(genres, str):
             genres = [genres]
         
-        # Find the maximum weight for any genre in this result
-        max_weight = 1.0  # Default weight
+        max_weight = 1.0
         for genre in genres:
             if genre in weights:
                 max_weight = max(max_weight, weights[genre])
         
-        # Apply the weight
         weighted_score = original_score * max_weight
         weighted_result["score"] = weighted_score
         weighted_result["original_score"] = original_score
@@ -282,7 +260,6 @@ def _apply_personalization_weights(
         
         weighted_results.append(weighted_result)
     
-    # Sort by weighted score (descending)
     weighted_results.sort(key=lambda x: x.get("score", 0.0), reverse=True)
     
     return weighted_results
@@ -302,14 +279,12 @@ def _deduplicate_against_history(
     Returns:
         Filtered results with duplicates removed
     """
-    # Extract titles from recent results for comparison
     recent_titles = set()
     for item in recent_results:
         title = item.get("title", "")
         if title:
             recent_titles.add(title.lower().strip())
     
-    # Filter out results that match recent titles
     deduplicated = []
     for result in results:
         title = result.get("title", "")

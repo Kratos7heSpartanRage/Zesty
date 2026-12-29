@@ -9,16 +9,10 @@ const STEPS = [
   { icon: '🎯', text: 'Final picks ready!' },
 ];
 
-/**
- * Displays animated sequential AI thinking steps.
- * Waits for resultsReady before calling onComplete so the animation
- * never races ahead of the actual API response.
- */
 export default function ThinkingAnimation({ isActive, refinementCount = 0, resultsReady = false, onComplete }) {
   const [currentStep, setCurrentStep] = useState(-1);
   const [animDone, setAnimDone] = useState(false);
 
-  // Reset when a new search starts
   useEffect(() => {
     if (!isActive) {
       setCurrentStep(-1);
@@ -35,7 +29,7 @@ export default function ThinkingAnimation({ isActive, refinementCount = 0, resul
       step += 1;
       if (step >= totalSteps) {
         clearInterval(interval);
-        setCurrentStep(totalSteps - 1); // stay on last step
+        setCurrentStep(totalSteps - 1);
         setAnimDone(true);
       } else {
         setCurrentStep(step);
@@ -45,7 +39,6 @@ export default function ThinkingAnimation({ isActive, refinementCount = 0, resul
     return () => clearInterval(interval);
   }, [isActive, refinementCount]);
 
-  // Fire onComplete when BOTH animation is done AND results are ready
   useEffect(() => {
     if (animDone && resultsReady) {
       const t = setTimeout(() => onComplete?.(), 300);

@@ -8,7 +8,6 @@ Copy this file to auth_config.py and update with your actual credentials.
 import os
 from backend.services.authentication import create_auth_service
 
-# Example configuration - replace with your actual values
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "your-google-client-id.apps.googleusercontent.com")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "your-google-client-secret")
 REDIRECT_URI = os.getenv("REDIRECT_URI", "http://localhost:8000/auth/callback")
@@ -28,12 +27,9 @@ def get_auth_service():
         jwt_secret_key=JWT_SECRET_KEY
     )
 
-# Example usage:
 if __name__ == "__main__":
-    # Create authentication service
     auth_service = get_auth_service()
     
-    # Initiate OAuth flow
     oauth_response = auth_service.initiate_oauth()
     print(f"Redirect URL: {oauth_response.redirect_url}")
     print(f"State: {oauth_response.state}")

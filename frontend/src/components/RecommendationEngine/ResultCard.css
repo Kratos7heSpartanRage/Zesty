@@ -1,7 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   ResultCard — Compact 5-Column Poster Card (Standard Production Aesthetic)
-   ═══════════════════════════════════════════════════════════════════════════ */
-
 .result-card {
   display: flex;
   flex-direction: column;
@@ -27,7 +23,6 @@
   }
 }
 
-/* ── Poster Image (3:4 standard anime cover aspect) ────────────────────── */
 .result-card__image-wrap {
   position: relative;
   width: 100%;
@@ -106,7 +101,6 @@
   text-transform: uppercase;
 }
 
-/* ── Body ──────────────────────────────────────────────────────────────── */
 .result-card__body {
   display: flex;
   flex-direction: column;
@@ -198,7 +192,6 @@
   color: var(--accent-amber-light);
 }
 
-/* ── Bottom Actions ────────────────────────────────────────────────────── */
 .result-card__actions {
   margin-top: auto;
   padding-top: 10px;

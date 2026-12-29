@@ -50,15 +50,12 @@ def output_node(state: AgentState) -> AgentState:
     """
     raw_results: List[Any] = state.get("results", [])
 
-    # ── Normalize every result to match the frontend schema ────────────────
     formatted: List[Dict[str, Any]] = [
         normalize_result(item)
         for item in raw_results
-        if isinstance(item, dict)   # skip any non-dict entries gracefully
+        if isinstance(item, dict)
     ]
 
-    # ── Update state with clean, formatted results ─────────────────────────
-    # reasoning_trace and refinement_count are already in state; preserve them.
     state["results"] = formatted
 
     return state

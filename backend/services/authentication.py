@@ -28,8 +28,6 @@ if TYPE_CHECKING:
     from backend.services.session_manager import JWTToken
 
 
-# ── Data Models ────────────────────────────────────────────────────────────────
-
 @dataclass
 class AuthConfig:
     """Configuration for OAuth 2.0 authentication."""
@@ -47,12 +45,12 @@ class OAuthRedirectResponse(BaseModel):
     """Response containing OAuth redirect URL and state."""
     redirect_url: str
     state: str
-    code_verifier: str  # Store this securely for PKCE
+    code_verifier: str
 
 
 class GoogleUserInfo(BaseModel):
     """Google user information from OAuth response."""
-    model_config = {"populate_by_name": True}  # Allow both 'id' and 'sub' field names
+    model_config = {"populate_by_name": True}
     
     id: str = Field(alias="sub")
     email: str
@@ -80,7 +78,7 @@ class AuthResult(BaseModel):
     """Result of authentication process."""
     success: bool
     user_profile: Optional[UserProfile] = None
-    jwt_tokens: Optional[Any] = None  # Use Any to avoid circular import
+    jwt_tokens: Optional[Any] = None
     error_message: Optional[str] = None
     error_code: Optional[str] = None
 
@@ -92,8 +90,6 @@ class TokenResponse(BaseModel):
     expires_in: int
     token_type: str = "Bearer"
 
-
-# ── Authentication Service ─────────────────────────────────────────────────────
 
 class AuthenticationService:
     """
@@ -119,7 +115,6 @@ class AuthenticationService:
         self.google_token_url = "https://oauth2.googleapis.com/token"
         self.google_userinfo_url = "https://www.googleapis.com/oauth2/v2/userinfo"
         
-        # OAuth 2.0 scopes for Google
         self.scopes = [
             "openid",
             "email", 
@@ -152,12 +147,10 @@ class AuthenticationService:
             
         Requirements: 1.1
         """
-        # Generate PKCE parameters
         code_verifier = self._generate_code_verifier()
         code_challenge = self._generate_code_challenge(code_verifier)
         state = self._generate_state()
         
-        # Build OAuth parameters
         params = {
             "client_id": self.config.google_client_id,
             "redirect_uri": self.config.redirect_uri,
@@ -166,8 +159,8 @@ class AuthenticationService:
             "state": state,
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",
-            "access_type": "offline",  # Request refresh token
-            "prompt": "consent"  # Force consent to get refresh token
+            "access_type": "offline",
+            "prompt": "consent"
         }
         
         redirect_url = f"{self.google_oauth_url}?{urlencode(params)}"
@@ -200,7 +193,6 @@ class AuthenticationService:
         Requirements: 1.2, 1.3
         """
         try:
-            # Validate state parameter
             if state != expected_state:
                 return AuthResult(
                     success=False,
@@ -208,7 +200,6 @@ class AuthenticationService:
                     error_message="Invalid state parameter"
                 )
             
-            # Exchange authorization code for tokens
             token_response = await self._exchange_code_for_tokens(code, code_verifier)
             if not token_response:
                 return AuthResult(
@@ -217,7 +208,6 @@ class AuthenticationService:
                     error_message="Failed to exchange authorization code for tokens"
                 )
             
-            # Get user information from Google
             user_info = await self._get_user_info(token_response.access_token)
             if not user_info:
                 return AuthResult(
@@ -226,19 +216,17 @@ class AuthenticationService:
                     error_message="Failed to retrieve user information from Google"
                 )
             
-            # Create or update user profile
             user_profile = await self._create_or_update_user_profile(
                 user_info, 
                 token_response.refresh_token
             )
             
-            # Create JWT session tokens
             jwt_tokens = self.create_jwt_session(user_profile)
             
             return AuthResult(
                 success=True,
                 user_profile=user_profile,
-                jwt_tokens=jwt_tokens  # Add JWT tokens to result
+                jwt_tokens=jwt_tokens
             )
             
         except Exception as e:
@@ -330,8 +318,6 @@ class AuthenticationService:
             
         Requirements: 1.3
         """
-        # For now, create a basic user profile
-        # In a real implementation, this would interact with the database
         now = datetime.now(timezone.utc)
         
         user_profile = UserProfile(
@@ -354,8 +340,6 @@ class AuthenticationService:
             is_active=True
         )
         
-        # TODO: Store refresh token securely in database
-        # This would be handled by the database adapter
         
         return user_profile
     
@@ -371,11 +355,8 @@ class AuthenticationService:
             
         Requirements: 1.4, 2.1, 2.2
         """
-        # Import here to avoid circular imports
         from backend.services.session_manager import create_session_manager
         
-        # Create session manager with same config
-        # For production, this should be a singleton or injected dependency
         if not hasattr(self, '_session_manager'):
             self._session_manager = create_session_manager(
                 jwt_secret_key=self.config.jwt_secret_key,
@@ -385,7 +366,6 @@ class AuthenticationService:
                 max_concurrent_sessions=self.config.max_concurrent_sessions
             )
         
-        # Create session and return JWT tokens
         return self._session_manager.create_session(user_profile)
     
     async def refresh_token(self, refresh_token: str) -> Optional[TokenResponse]:
@@ -419,7 +399,7 @@ class AuthenticationService:
                 token_json = response.json()
                 return TokenResponse(
                     access_token=token_json["access_token"],
-                    refresh_token=token_json.get("refresh_token", refresh_token),  # Keep old if not provided
+                    refresh_token=token_json.get("refresh_token", refresh_token),
                     expires_in=token_json.get("expires_in", 3600),
                     token_type=token_json.get("token_type", "Bearer")
                 )
@@ -441,9 +421,6 @@ class AuthenticationService:
             
         Requirements: 1.7
         """
-        # TODO: Implement session revocation with database
-        # This would invalidate the session in the database
-        # and optionally revoke the refresh token with Google
         return True
     
     def validate_credentials(self, token: str) -> Optional[Dict[str, Any]]:
@@ -458,10 +435,8 @@ class AuthenticationService:
             
         Requirements: 1.5
         """
-        # Import here to avoid circular imports
         from backend.services.session_manager import create_session_manager
         
-        # Use the same session manager instance for consistency
         if not hasattr(self, '_session_manager'):
             self._session_manager = create_session_manager(
                 jwt_secret_key=self.config.jwt_secret_key,
@@ -471,12 +446,10 @@ class AuthenticationService:
                 max_concurrent_sessions=self.config.max_concurrent_sessions
             )
         
-        # Validate token and get session context
         session_context = self._session_manager.validate_session(token)
         if not session_context:
             return None
         
-        # Convert to dictionary format
         return {
             "user_id": session_context.user_id,
             "session_id": session_context.session_id,
@@ -489,8 +462,6 @@ class AuthenticationService:
             "is_valid": session_context.is_valid
         }
 
-
-# ── Utility Functions ──────────────────────────────────────────────────────────
 
 def create_auth_service(
     google_client_id: str,

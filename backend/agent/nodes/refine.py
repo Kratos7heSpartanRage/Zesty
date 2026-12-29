@@ -52,7 +52,6 @@ def refine_node(state: AgentState) -> AgentState:
     model_input: dict     = dict(state.get("model_input", {}))
     reasoning_trace: list = list(state.get("reasoning_trace", []))
 
-    # Pull enrichment fields from current model_input (or state fallbacks)
     media_type: str          = model_input.get("type",               state.get("type", "anime"))
     reference: str           = model_input.get("reference",          state.get("reference", ""))
     intent: str              = model_input.get("intent",             state.get("intent", "genre_search"))
@@ -64,9 +63,6 @@ def refine_node(state: AgentState) -> AgentState:
 
     avg_score: float = quality_report.get("avg_score", 0.0)
 
-    # ── Strategy 3: Second cycle — broaden by removing least-common tag ───
-    # Applied first so that the removal targets the original tags, not tags
-    # that are about to be added by Strategy 1.
     if refinement_count == 1:
         removed_tag = None
         if tags:
@@ -78,7 +74,6 @@ def refine_node(state: AgentState) -> AgentState:
             f"{removed_tag!r}, set strictness='low'."
         )
 
-    # ── Strategy 1: Low coverage — add uncovered tags ─────────────────────
     uncovered_tags: list = quality_report.get("uncovered_tags", [])
     if uncovered_tags:
         tags = deduplicate(tags + uncovered_tags)
@@ -87,7 +82,6 @@ def refine_node(state: AgentState) -> AgentState:
             f"→ tags now {len(tags)} item(s)."
         )
 
-    # ── Strategy 2: Low score — switch to semantic search ─────────────────
     if avg_score < 6.0 and search_strategy == "tag_only":
         search_strategy = "semantic"
         strategies_applied.append(
@@ -95,7 +89,6 @@ def refine_node(state: AgentState) -> AgentState:
             f"search_strategy was 'tag_only' → switched to 'semantic'."
         )
 
-    # ── Rebuild model_input with updated fields ───────────────────────────
     model_input.update({
         "tags":               tags,
         "type":               media_type,
@@ -111,7 +104,6 @@ def refine_node(state: AgentState) -> AgentState:
         "requested_formats":  model_input.get("requested_formats", state.get("requested_formats", [])),
     })
 
-    # ── Append trace entry ────────────────────────────────────────────────
     if strategies_applied:
         trace_entry = "[refine_node] " + " | ".join(strategies_applied)
     else:
@@ -124,10 +116,8 @@ def refine_node(state: AgentState) -> AgentState:
         )
     reasoning_trace.append(trace_entry)
 
-    # ── Increment refinement_count ────────────────────────────────────────
     refinement_count += 1
 
-    # ── Update state ──────────────────────────────────────────────────────
     state["tags"]              = tags
     state["search_strategy"]   = search_strategy
     state["model_input"]       = model_input

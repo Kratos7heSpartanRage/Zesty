@@ -64,7 +64,7 @@ const FAQ_ITEMS = [
 
 export default function App() {
   const [showIntro, setShowIntro] = useState(true);
-  const [activeFooterSection, setActiveFooterSection] = useState(null); // null | 'about' | 'how' | 'faq'
+  const [activeFooterSection, setActiveFooterSection] = useState(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTrace, setDrawerTrace] = useState([]);
@@ -93,12 +93,10 @@ export default function App() {
     <>
       {showIntro && <LaunchIntroOverlay onComplete={handleIntroComplete} />}
 
-      {/* ── Global moving Japanese backdrop ──────────────────────────────── */}
       <div className="app-bg" aria-hidden="true">
         <JapaneseBackdrop />
       </div>
 
-      {/* ── Clean Minimal Top Bar ────────────────────────────────────────── */}
       <nav className="nav">
         <button className="nav__brand" onClick={() => scrollTo('hero')} type="button" aria-label="Zesty">
           <span className="nav__brand-text" aria-hidden="true">
@@ -111,14 +109,12 @@ export default function App() {
         </button>
       </nav>
 
-      {/* ── Main Landing Page ────────────────────────────────────────────── */}
       <main className="app-main">
         <Hero onExplore={() => scrollTo('recommend')} />
 
         <div className="app-divider" />
         <RecommendationEngine onOpenTrace={handleOpenTrace} />
 
-        {/* Distinct footer-triggered sections: About Us / How It Works / FAQ */}
         {activeFooterSection && (
           <section className="info-section" id="info-section">
             <div className="info-section__header">
@@ -195,7 +191,6 @@ export default function App() {
           </section>
         )}
 
-        {/* ── Clean Human-Friendly Site Footer ───────────────────────────── */}
         <footer className="site-footer" id="footer">
           <div className="site-footer__inner">
             <div className="site-footer__brand-col">
@@ -237,7 +232,6 @@ export default function App() {
         </footer>
       </main>
 
-      {/* ── Reasoning Trace Drawer ────────────────────────────────────────── */}
       <WhyThisResult
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}

@@ -31,7 +31,6 @@ import numpy as np
 import pandas as pd
 
 
-# Adaptation-source labels that must never leak into content similarity or Jaccard
 _SOURCE_TAGS = {
     "4_koma_manga", "book", "card_game", "game", "light_novel", "manga",
     "mixed_media", "novel", "original", "other", "picture_book", "radio",
@@ -44,7 +43,7 @@ _ANIME_FORMAT_MULT = {
     "ona": 0.90,
     "ova": 0.60,
     "special": 0.52,
-    "music": 0.00,  # excluded unless explicitly requested
+    "music": 0.00,
 }
 
 _MANGA_FORMAT_MULT = {
@@ -73,7 +72,6 @@ _FORMAT_PRIORITY = {
     "music": 0,
 }
 
-# Suffix/sequel patterns stripped when reducing a title to its franchise root
 _SUFFIX_RE = re.compile(
     r"(?:"
     r"\s*[\(\[]?(?:"
@@ -95,7 +93,6 @@ _SUFFIX_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Extra inline markers that denote a sequel/special even with subtitle text
 _SYMBOL_SPLIT_RE = re.compile(r"[◆◇♥♡★☆♪✦]")
 _COLON_SUBTITLE_RE = re.compile(r":\s+\S.*$")
 _TITLE_NORM_RE = re.compile(r"[^a-z0-9]+")
@@ -150,12 +147,11 @@ class ZestyRecommender:
 
     def __init__(self, data_list, model_name="all-MiniLM-L6-v2"):
         self.model_name = model_name
-        self._encoder = None  # NOT serialized in .pkl
+        self._encoder = None
 
         self.df = pd.DataFrame(data_list).reset_index(drop=True)
         n = len(self.df)
 
-        # Ensure optional columns exist safely
         for col, default in [
             ("title_english", ""),
             ("title_japanese", ""),
@@ -176,7 +172,6 @@ class ZestyRecommender:
             if col not in self.df.columns:
                 self.df[col] = default
 
-        # ── 1. Clean canonical multi-word tags & genres ────────────────────
         tag_lists: List[List[str]] = []
         genre_lists: List[List[str]] = []
         theme_lists: List[List[str]] = []
@@ -196,7 +191,6 @@ class ZestyRecommender:
         self.df["clean_tag_list"] = tag_lists
         self.tag_sets: List[frozenset] = [frozenset(tl) for tl in tag_lists]
 
-        # ── 2. IDF weights for tags ────────────────────────────────────────
         df_counts: Counter = Counter()
         for ts in self.tag_sets:
             for t in ts:
@@ -205,13 +199,11 @@ class ZestyRecommender:
             t: math.log((n + 1) / (cnt + 1)) + 1.0
             for t, cnt in df_counts.items()
         }
-        # Precompute squared IDF norm of every item for fast cosine similarity
         self.item_tag_norms = np.array([
             math.sqrt(sum(self.tag_idf.get(t, 1.0) ** 2 for t in ts)) or 1.0
             for ts in self.tag_sets
         ], dtype=np.float32)
 
-        # Build inverted index: tag -> list of item indices for fast vector scoring
         self.tag_to_indices: Dict[str, np.ndarray] = {}
         inv: Dict[str, List[int]] = defaultdict(list)
         for idx, ts in enumerate(self.tag_sets):
@@ -220,7 +212,6 @@ class ZestyRecommender:
         for t, idxs in inv.items():
             self.tag_to_indices[t] = np.array(idxs, dtype=np.int32)
 
-        # ── 3. Normalized title variants & franchise clustering ────────────
         self.title_variants_norm: List[List[str]] = []
         self.franchise_keys: List[str] = []
         self.formats: List[str] = []
@@ -257,10 +248,6 @@ class ZestyRecommender:
 
         self.members = np.array(members_arr, dtype=np.float32)
 
-        # Map each franchise_key to its canonical entry-point index:
-        #   base format priority (tv/manga > movie > ona > ova > special > music)
-        #   → earliest start_year
-        #   → highest members
         self.canonical_by_franchise: Dict[str, int] = {}
         best_fkey_rank: Dict[str, Tuple[int, int, float]] = {}
         for idx in range(n):
@@ -276,12 +263,8 @@ class ZestyRecommender:
                 best_fkey_rank[fk] = rank
                 self.canonical_by_franchise[fk] = idx
 
-        # Prefix-based franchise collapse: catches Japanese subtitle sequels that
-        # have no colon/keyword (e.g. "Yahari Ore ... Machigatteiru. Zoku",
-        # "... Kan", "Higurashi no Naku Koro ni Gou/Kai", "Jigoku Shoujo Futakomori").
         self._build_prefix_canonicals()
 
-        # Also map English franchise roots to romaji canonical franchise when helpful
         self.canonical_by_eng_root: Dict[str, int] = {}
         best_ekey_rank: Dict[str, Tuple[int, int, float]] = {}
         for idx in range(n):
@@ -300,14 +283,11 @@ class ZestyRecommender:
                 best_ekey_rank[ek] = rank
                 self.canonical_by_eng_root[ek] = idx
 
-        # ── 4. Calibrated quality & popularity signals ─────────────────────
         raw_scores = pd.to_numeric(self.df["score"], errors="coerce").fillna(0.0).values.astype(np.float32)
         self.raw_scores = raw_scores
 
-        # Bayesian weighted rating: WR = (v / (v + m)) * R + (m / (v + m)) * C
         valid_mask = raw_scores > 0
         c_mean = float(raw_scores[valid_mask].mean()) if valid_mask.any() else 7.0
-        # Use median/75th percentile member count as smoothing prior m
         nonzero_mem = self.members[self.members > 0]
         m_prior = float(np.percentile(nonzero_mem, 75)) if len(nonzero_mem) else 1000.0
         v = self.members
@@ -315,12 +295,10 @@ class ZestyRecommender:
         b_min, b_max = float(np.percentile(bayes, 1)), float(np.percentile(bayes, 99.8))
         self.quality_norm = np.clip((bayes - b_min) / max(b_max - b_min, 1e-6), 0.0, 1.0).astype(np.float32)
 
-        # Log-scaled popularity in [0, 1]
         log_pop = np.log1p(self.members)
         p_min, p_max = float(np.percentile(log_pop, 1)), float(log_pop.max())
         self.pop_norm = np.clip((log_pop - p_min) / max(p_max - p_min, 1e-6), 0.0, 1.0).astype(np.float32)
 
-        # ── 5. Clean metadata text & Sentence-BERT embeddings ──────────────
         metadata_texts = []
         for idx, row in self.df.iterrows():
             title = str(row.get("title") or "").strip()
@@ -349,7 +327,6 @@ class ZestyRecommender:
         norms[norms == 0] = 1.0
         self.embeddings = emb / norms
 
-    # ── Encoder management ────────────────────────────────────────────────
 
     def _get_encoder(self):
         if self._encoder is None:
@@ -364,7 +341,6 @@ class ZestyRecommender:
         """Warm up the SentenceTransformer encoder (called at FastAPI startup)."""
         return self._get_encoder()
 
-    # ── Franchise normalization ───────────────────────────────────────────
 
     @classmethod
     def _base_title(cls, title: str) -> str:
@@ -376,29 +352,23 @@ class ZestyRecommender:
         if not t:
             return ""
 
-        # Split off decorative sequel markers like "xxxHOLiC◆Kei" or "Title♥"
         t = _SYMBOL_SPLIT_RE.split(t)[0].strip()
 
-        # Pass 1 — strip trailing sequel/special markers
         prev = None
         while prev != t:
             prev = t
             t = _SUFFIX_RE.sub("", t).strip()
 
-        # Strip ": subtitle" only when there's a space after the colon
         t = _COLON_SUBTITLE_RE.sub("", t).strip()
 
-        # Pass 2 — strip again in case "Movie 1" or "Special 1" sat before the colon
         prev = None
         while prev != t:
             prev = t
             t = _SUFFIX_RE.sub("", t).strip()
 
-        # Strip trailing punctuation leftovers
         t = re.sub(r"[\-–—:!?.~]+$", "", t).strip()
         return _normalize_title(t)
 
-    # ── Reference matching ────────────────────────────────────────────────
 
     def _find_reference_index(self, reference: str) -> Optional[int]:
         """
@@ -445,7 +415,6 @@ class ZestyRecommender:
 
         return best_idx
 
-    # ── IDF-weighted tag cosine ───────────────────────────────────────────
 
     def _compute_weighted_tag_cosine(self, query_tag_weights: Dict[str, float]) -> np.ndarray:
         """Compute IDF-weighted cosine similarity between query tags and all items."""
@@ -483,7 +452,6 @@ class ZestyRecommender:
             hits[self.tag_to_indices[t]] += 1.0
         return hits / float(len(valid_core))
 
-    # ── Format multipliers ────────────────────────────────────────────────
 
     def _format_multipliers(self, media_type: str, requested_formats: List[str]) -> np.ndarray:
         base_map = _MANGA_FORMAT_MULT if media_type == "manga" else _ANIME_FORMAT_MULT
@@ -501,7 +469,6 @@ class ZestyRecommender:
                 mults[idx] = base_map.get(fmt, 0.85)
         return mults
 
-    # ── Percentile normalization ──────────────────────────────────────────
 
     @staticmethod
     def _scale_01(arr: np.ndarray) -> np.ndarray:
@@ -513,7 +480,6 @@ class ZestyRecommender:
             return np.zeros_like(arr)
         return np.clip((arr - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
 
-    # ── Canonical franchise promotion ─────────────────────────────────────
 
     def _build_prefix_canonicals(self) -> None:
         """
@@ -522,7 +488,6 @@ class ZestyRecommender:
         franchise key so sequels like '. Zoku', '. Kan', 'Kai', 'Gou', 'Futakomori'
         collapse to Season 1 cleanly.
         """
-        # Candidate bases sorted shortest-first so S1 claims S2, S3, and OVAs
         norm_to_base_idx: Dict[str, int] = {}
         for idx, fk in enumerate(self.franchise_keys):
             if not fk or len(fk) < 12 or " " not in fk:
@@ -541,7 +506,6 @@ class ZestyRecommender:
         if not norm_to_base_idx:
             return
 
-        # Index by first 2 words for O(1) prefix candidate lookup
         by_head: Dict[Tuple[str, str], List[str]] = defaultdict(list)
         for fk in norm_to_base_idx:
             parts = fk.split(" ")
@@ -563,7 +527,6 @@ class ZestyRecommender:
                     base_idx = norm_to_base_idx[base_fk]
                     if base_idx == idx:
                         continue
-                    # Require shared genre/tag overlap so unrelated homonyms stay separate
                     if len(self.tag_sets[idx] & self.tag_sets[base_idx]) >= 2:
                         self.franchise_keys[idx] = base_fk
                         self.canonical_by_franchise[base_fk] = self.canonical_by_franchise.get(base_fk, base_idx)
@@ -572,8 +535,6 @@ class ZestyRecommender:
     def _canonicalize_index(self, idx: int) -> int:
         fk = self.franchise_keys[idx]
         c_idx = self.canonical_by_franchise.get(fk, idx)
-        # If the scored entry is a massively better-rated, more-popular remake
-        # (e.g. Fullmetal Alchemist: Brotherhood vs 2003), prefer the remake!
         if idx != c_idx and self.formats[idx] == self.formats[c_idx]:
             if (
                 not _EXPLICIT_SEQ_RE.search(str(self.df.at[idx, "title"] or ""))
@@ -581,7 +542,6 @@ class ZestyRecommender:
                 and self.members[idx] >= self.members[c_idx] * 1.25
             ):
                 return idx
-        # Also check English root if romaji canonical is still a special/ova/sequel
         if self.formats[c_idx] in ("special", "ova", "music") or _EXPLICIT_SEQ_RE.search(
             str(self.df.at[c_idx, "title"] or "")
         ):
@@ -592,7 +552,6 @@ class ZestyRecommender:
                     return ec
         return c_idx
 
-    # ── Main recommendation method ────────────────────────────────────────
 
     def recommend(self, input_data: dict) -> List[dict]:
         """
@@ -627,7 +586,6 @@ class ZestyRecommender:
 
         n = len(self.df)
 
-        # ── 1. Reference lookup (multi-field canonical) ────────────────────
         ref_idx: Optional[int] = None
         ref_franchise_keys: Set[str] = set()
         if reference:
@@ -643,17 +601,14 @@ class ZestyRecommender:
 
         has_valid_ref = ref_idx is not None
 
-        # Effective strategy: if reference wasn't found, fall back gracefully!
         if reference and not has_valid_ref:
             if core_tags or expanded_tags:
                 strategy = "hybrid"
             else:
                 strategy = "popular_fallback"
 
-        # ── 2. Semantic similarity ─────────────────────────────────────────
         raw_sem = np.zeros(n, dtype=np.float32)
         if has_valid_ref:
-            # Blend reference embedding with any user-requested modifier hints/tags
             ref_vec = self.embeddings[ref_idx]
             modifier_text = " ".join(core_tags + semantic_hints).strip()
             if modifier_text:
@@ -666,7 +621,6 @@ class ZestyRecommender:
             else:
                 raw_sem = self.embeddings @ ref_vec
         elif strategy != "popular_fallback":
-            # Build clean natural-language query without bare unfound reference name
             q_parts = []
             if not reference and raw_query:
                 q_parts.append(raw_query)
@@ -685,10 +639,8 @@ class ZestyRecommender:
 
         s_sem = self._scale_01(np.maximum(raw_sem, 0.0)) if strategy != "popular_fallback" else np.zeros(n, dtype=np.float32)
 
-        # ── 3. IDF-weighted tag similarity ─────────────────────────────────
         tag_weights: Dict[str, float] = {}
         if has_valid_ref:
-            # Ground primarily in the reference's actual clean tags + user modifiers
             ref_clean = list(self.tag_sets[ref_idx]) if not reference_tags else reference_tags
             for t in ref_clean:
                 tag_weights[t] = 1.0
@@ -705,12 +657,9 @@ class ZestyRecommender:
 
         s_tag = self._compute_weighted_tag_cosine(tag_weights)
 
-        # ── 4. Format multiplier ───────────────────────────────────────────
         fmt_mult = self._format_multipliers(media_type, requested_formats)
 
-        # ── 5. Blend calibrated signals ────────────────────────────────────
         if strategy == "popular_fallback":
-            # Missing reference with zero extracted tags → popular, acclaimed base entries
             base_score = 0.55 * self.quality_norm + 0.45 * self.pop_norm
         else:
             weights = {
@@ -727,8 +676,6 @@ class ZestyRecommender:
                 + w_pop * self.pop_norm
             )
 
-            # Soft core-tag precision gate for non-reference queries (stops battle shounen
-            # from invading "cozy slice of life comedy"!)
             if not has_valid_ref and core_tags and strictness != "low":
                 core_cov = self._compute_core_coverage(core_tags)
                 gate = 0.25 + 0.75 * core_cov
@@ -736,21 +683,17 @@ class ZestyRecommender:
 
         final_scores = base_score * fmt_mult
 
-        # Penalize explicit sequel/special titles that weren't requested
         req_set = {f.lower() for f in (requested_formats or [])}
         if not (req_set & {"special", "ova", "movie"}):
-            # Mild extra penalty for obvious sequel titles so base series rank first
             seq_penalty = np.array([
                 0.80 if _EXPLICIT_SEQ_RE.search(str(t or "")) else 1.0
                 for t in self.df["title"]
             ], dtype=np.float32)
             final_scores = final_scores * seq_penalty
 
-        # Exclude reference row itself immediately
         if ref_idx is not None:
             final_scores[ref_idx] = -1.0
 
-        # ── 6. Rank & canonical franchise deduplication ────────────────────
         ranked_indices = np.argsort(final_scores)[::-1]
         target_count = (page + 1) * page_size + 12
         scan_limit = 2500
@@ -765,7 +708,6 @@ class ZestyRecommender:
             if final_scores[idx] <= 0.0 or fmt_mult[idx] <= 0.0:
                 continue
 
-            # Promote sequels/specials to their canonical Season-1 / base entry
             canon_idx = self._canonicalize_index(idx)
             if fmt_mult[canon_idx] <= 0.0:
                 canon_idx = idx
@@ -777,13 +719,11 @@ class ZestyRecommender:
             if raw_fk and raw_fk in seen_franchises:
                 continue
 
-            # Skip if canonical entry is inside the excluded reference franchise
             t_eng_c = str(self.df.at[canon_idx, "title_english"] or "").strip()
             ek_c = self._base_title(t_eng_c) if t_eng_c and t_eng_c.lower() != "nan" else ""
             if ek_c and ek_c in seen_franchises:
                 continue
 
-            # If we promoted to a base entry for a non-reference query, make sure it still matches score >= 6.0
             row = self.df.iloc[canon_idx]
             item_score = float(row.get("score", 0.0) or 0.0)
             if item_score < 6.0 and strictness != "low":

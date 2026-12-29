@@ -37,7 +37,7 @@ function pickInitialIntroCards() {
       }
     }
   } catch {
-    // Ignore storage issues
+
   }
 
   let lastKeys = [];
@@ -57,15 +57,11 @@ function pickInitialIntroCards() {
   try {
     window.localStorage.setItem(LAST_KEYS_KEY, JSON.stringify(chosen.map((c) => c.key)));
   } catch {
-    // Ignore storage issues
+
   }
   return chosen;
 }
 
-/**
- * 7-card fanned launch intro — locked at mount so cards never swap mid-animation,
- * slightly brisker pacing (~4.2s), and pre-caches 7 fresh live cards for the next refresh.
- */
 export default function LaunchIntroOverlay({ onComplete, durationMs = 4200 }) {
   const [cards] = useState(pickInitialIntroCards);
   const [exiting, setExiting] = useState(false);
@@ -100,7 +96,7 @@ export default function LaunchIntroOverlay({ onComplete, durationMs = 4200 }) {
               try {
                 window.localStorage.setItem(NEXT_CACHE_KEY, JSON.stringify(verified));
               } catch {
-                // Ignore quota errors
+
               }
             }
           };
@@ -110,11 +106,10 @@ export default function LaunchIntroOverlay({ onComplete, durationMs = 4200 }) {
         });
       })
       .catch(() => {
-        // Offline fallback is fine
+
       });
   }, []);
 
-  // Hide page scrollbar while launch animation is visible
   useEffect(() => {
     const prevBodyOverflow = document.body.style.overflow;
     const prevHtmlOverflow = document.documentElement.style.overflow;

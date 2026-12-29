@@ -23,7 +23,6 @@ from backend.agent.graph import run_agent
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
-# Benchmark cases with MAL/community consensus titles (romaji + english variants)
 BENCHMARK_CASES: List[Dict] = [
     {
         "query": "dark psychological anime like Death Note",
@@ -164,14 +163,14 @@ BENCHMARK_CASES: List[Dict] = [
         "query": "dark psychological anime like Frieren",
         "type": "anime",
         "core_tags": ["psychological"],
-        "consensus": [],  # missing reference — test notice + tag fallback
+        "consensus": [],
         "expect_missing_ref": True,
     },
     {
         "query": "anime like Frieren",
         "type": "anime",
         "core_tags": [],
-        "consensus": [],  # missing reference, 0 tags — test notice + popular picks (no music videos)
+        "consensus": [],
         "expect_missing_ref": True,
     },
 ]

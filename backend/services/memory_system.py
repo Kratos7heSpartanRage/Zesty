@@ -132,7 +132,7 @@ class MemorySystem:
             registry: Optional shared UserMemoryRegistry; defaults to a process-wide singleton.
         """
         self._registry = registry or get_default_memory_registry()
-        self.privacy_manager = None  # Will be set externally if needed
+        self.privacy_manager = None
         logger.info("Memory system initialized")
     
     def set_privacy_manager(self, privacy_manager):
@@ -185,12 +185,10 @@ class MemorySystem:
             MemoryError: If storage operation fails
         """
         try:
-            # Check privacy settings if privacy manager is available
             if self.privacy_manager:
                 should_collect = await self.privacy_manager.should_collect_data(user_id)
                 if not should_collect:
                     logger.info(f"Data collection disabled for user {user_id}, skipping interaction storage")
-                    # Return a dummy interaction without storing
                     return Interaction(
                         interaction_id="00000000-0000-0000-0000-000000000000",
                         user_id=user_id,
@@ -217,7 +215,6 @@ class MemorySystem:
             
             interaction = Interaction.from_stored(stored)
             
-            # Log the data modification if privacy manager is available
             if self.privacy_manager:
                 await self.privacy_manager.log_data_modification(
                     user_id=user_id,
@@ -268,7 +265,6 @@ class MemorySystem:
             PermissionError: If access control validation fails
         """
         try:
-            # Validate access control if privacy manager is available
             if self.privacy_manager and requesting_user_id:
                 has_access = await self.privacy_manager.validate_access(
                     requesting_user_id=requesting_user_id,
@@ -286,7 +282,6 @@ class MemorySystem:
             
             interactions = [Interaction.from_stored(s) for s in stored_list]
             
-            # Log the data access if privacy manager is available
             if self.privacy_manager:
                 await self.privacy_manager.log_data_access(
                     user_id=user_id,
@@ -376,18 +371,14 @@ class MemorySystem:
             MemoryError: If retrieval operation fails
         """
         try:
-            # Get user profile
             user = await self._registry.get_user_profile(user_id)
             if not user:
                 raise UserNotFoundError(f"User not found: {user_id}")
             
-            # Get preference patterns
             patterns = await self._registry.get_user_preference_patterns(user_id)
             
-            # Extract preferences from profile
             profile_prefs = user.preferences or {}
             
-            # Extract learned genre preferences
             genre_patterns = [p for p in patterns if p.preference_type == "genre"]
             preferred_genres = [p.preference_value for p in genre_patterns if float(p.confidence_score) > 0.5]
             avoided_genres = [p.preference_value for p in genre_patterns if float(p.confidence_score) < -0.5]
@@ -462,28 +453,24 @@ class MemorySystem:
             MemoryError: If retrieval operation fails
         """
         try:
-            # Get recent interactions
             recent_interactions = await self.get_conversation_history(
                 user_id=user_id,
                 limit=recent_limit,
                 offset=0,
             )
             
-            # Get total interaction count
             total_count = await self.get_interaction_count(user_id)
             
-            # Extract recent queries and results
             recent_queries = [i.query for i in recent_interactions]
             recent_results = []
             for interaction in recent_interactions:
                 recent_results.extend(interaction.results)
             
-            # Get last interaction time
             last_interaction_time = recent_interactions[0].timestamp if recent_interactions else None
             
             context = ConversationContext(
                 recent_queries=recent_queries,
-                recent_results=recent_results[:10],  # Limit to 10 most recent results
+                recent_results=recent_results[:10],
                 interaction_count=total_count,
                 last_interaction_time=last_interaction_time,
             )
@@ -520,7 +507,6 @@ class MemorySystem:
             MemoryError: If learning operation fails
         """
         try:
-            # Get all interactions
             all_interactions = await self.get_conversation_history(
                 user_id=user_id,
                 limit=1000,
@@ -535,16 +521,13 @@ class MemorySystem:
                     "interaction_count": len(all_interactions),
                 }
             
-            # Extract genre preferences from results and feedback
             genre_scores = {}
             content_type_scores = {}
             
             for interaction in all_interactions:
                 feedback_weight = self._calculate_feedback_weight(interaction.feedback)
                 
-                # Extract genres from results
                 for result in interaction.results:
-                    # Extract genres from result
                     genres = result.get("genres", [])
                     if isinstance(genres, str):
                         genres = [genres]
@@ -553,12 +536,10 @@ class MemorySystem:
                         if genre:
                             genre_scores[genre] = genre_scores.get(genre, 0.0) + feedback_weight
                     
-                    # Extract content type
                     content_type = result.get("type", "")
                     if content_type:
                         content_type_scores[content_type] = content_type_scores.get(content_type, 0.0) + feedback_weight
             
-            # Normalize scores to confidence range [-1.0, 1.0]
             max_genre_score = max(genre_scores.values()) if genre_scores else 1.0
             normalized_genres = {
                 genre: min(score / max_genre_score, 1.0)
@@ -571,12 +552,10 @@ class MemorySystem:
                 for content_type, score in content_type_scores.items()
             }
             
-            # Store learned patterns in the registry
             stored_patterns = []
             
-            # Store genre preferences
             for genre, confidence in normalized_genres.items():
-                if confidence >= 0.3:  # Only store significant preferences
+                if confidence >= 0.3:
                     pattern = await self._registry.store_preference_pattern(
                         user_id=user_id,
                         preference_type="genre",
@@ -585,7 +564,6 @@ class MemorySystem:
                     )
                     stored_patterns.append(pattern.to_dict())
             
-            # Store content type preferences
             for content_type, confidence in normalized_content_types.items():
                 if confidence >= 0.3:
                     pattern = await self._registry.store_preference_pattern(
@@ -625,18 +603,18 @@ class MemorySystem:
             Weight value between -1.0 and 1.0
         """
         if not feedback:
-            return 0.5  # Neutral weight for no feedback (user saw it)
+            return 0.5
         
         rating = feedback.get("rating", 0)
         
         if rating >= 4:
-            return 1.0  # Strong positive
+            return 1.0
         elif rating == 3:
-            return 0.7  # Moderate positive
+            return 0.7
         elif rating == 2:
-            return 0.3  # Slight negative
+            return 0.3
         else:
-            return -0.5  # Strong negative (avoid this)
+            return -0.5
     
     async def update_preference_confidence(
         self,
@@ -666,7 +644,6 @@ class MemorySystem:
             MemoryError: If update operation fails
         """
         try:
-            # Get existing pattern
             patterns = await self._registry.get_user_preference_patterns(
                 user_id=user_id,
                 preference_type=preference_type,
@@ -678,15 +655,12 @@ class MemorySystem:
             )
             
             if existing_pattern:
-                # Update using exponential moving average (alpha = 0.3)
                 old_confidence = float(existing_pattern.confidence_score)
                 new_confidence = 0.7 * old_confidence + 0.3 * feedback_weight
-                new_confidence = max(-1.0, min(1.0, new_confidence))  # Clamp to [-1, 1]
+                new_confidence = max(-1.0, min(1.0, new_confidence))
             else:
-                # New pattern
-                new_confidence = feedback_weight * 0.5  # Start conservative
+                new_confidence = feedback_weight * 0.5
             
-            # Store updated pattern
             await self._registry.store_preference_pattern(
                 user_id=user_id,
                 preference_type=preference_type,
@@ -723,20 +697,16 @@ class MemorySystem:
             MemoryError: If analysis operation fails
         """
         try:
-            # Get all interactions
             all_interactions = await self.get_conversation_history(
                 user_id=user_id,
                 limit=1000,
                 offset=0,
             )
             
-            # Get preference patterns
             patterns = await self._registry.get_user_preference_patterns(user_id)
             
-            # Analyze interaction frequency
             total_interactions = len(all_interactions)
             
-            # Analyze feedback patterns
             positive_feedback = sum(
                 1 for i in all_interactions
                 if i.feedback and i.feedback.get("rating", 0) >= 4
@@ -746,14 +716,12 @@ class MemorySystem:
                 if i.feedback and i.feedback.get("rating", 0) <= 2
             )
             
-            # Analyze query patterns
             query_types = {}
             for interaction in all_interactions:
                 metadata = interaction.query_metadata or {}
                 query_type = metadata.get("intent", "unknown")
                 query_types[query_type] = query_types.get(query_type, 0) + 1
             
-            # Extract genre preferences from patterns
             genre_patterns = [p for p in patterns if p.preference_type == "genre"]
             preferred_genres = [
                 {"genre": p.preference_value, "confidence": float(p.confidence_score)}
@@ -766,14 +734,12 @@ class MemorySystem:
                 if float(p.confidence_score) < -0.3
             ]
             
-            # Extract content type preferences
             content_patterns = [p for p in patterns if p.preference_type == "content_type"]
             content_preferences = [
                 {"type": p.preference_value, "confidence": float(p.confidence_score)}
                 for p in content_patterns
             ]
             
-            # Calculate personalization readiness
             personalization_ready = (
                 total_interactions >= 5 and
                 len(preferred_genres) > 0
@@ -813,7 +779,6 @@ class MemorySystem:
             MemoryError: If deletion operation fails
         """
         try:
-            # Delete user bucket (interactions and patterns)
             success = await self._registry.delete_user_profile(user_id)
             
             if success:

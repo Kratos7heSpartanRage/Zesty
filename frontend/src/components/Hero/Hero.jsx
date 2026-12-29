@@ -127,15 +127,11 @@ function CardBody({ card, showMal }) {
   );
 }
 
-/**
- * Endless swipeable deck with rock-solid drag left/right using window pointer
- * tracking + ref-backed deltas + CSS ghost flyouts starting from exact release offset.
- */
 export default function Hero({ onExplore }) {
   const [deck, setDeck] = useState(FALLBACK_CARDS);
   const [activeIndex, setActiveIndex] = useState(0);
   const [drag, setDrag] = useState({ x: 0, y: 0, active: false });
-  const [flyCard, setFlyCard] = useState(null); // { id, card, kind, startX, startY, startRot }
+  const [flyCard, setFlyCard] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const deckRef = useRef(deck);
@@ -189,7 +185,7 @@ export default function Hero({ onExplore }) {
         }
       }
     } catch {
-      // Keep fallback cards seamlessly
+
     } finally {
       fetchingRef.current = false;
       setLoadingMore(false);
@@ -259,7 +255,6 @@ export default function Hero({ onExplore }) {
     }, 310);
   }, []);
 
-  // Reliable window-level drag listeners so fast flicks & leaving the card never drop!
   useEffect(() => {
     const onMove = (e) => {
       if (!dragStartRef.current) return;
@@ -364,7 +359,6 @@ export default function Hero({ onExplore }) {
           </div>
         </div>
 
-        {/* Right endless swipeable deck */}
         <div className="hero__deck-col">
           <div className="hero__card-stack">
             {stackCards.map((card, offset) => {

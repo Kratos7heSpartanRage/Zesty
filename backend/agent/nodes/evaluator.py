@@ -38,16 +38,13 @@ def evaluator_node(state: AgentState) -> AgentState:
         extended by at least one entry.
     """
     results: list = state.get("results", [])
-    # Evaluate against core user tags so noisy expanded tags don't trigger bogus refinements
     core_tags: list = state.get("core_tags", [])
     tags: list = core_tags if core_tags else state.get("tags", [])
     refinement_count: int = state.get("refinement_count", 0)
     reasoning_trace: list = list(state.get("reasoning_trace", []))
 
-    # ── Step 1: Compute quality metrics ───────────────────────────────────
     report = quality_evaluator.evaluate_results(results, tags, refinement_count)
 
-    # ── Step 2: Append trace entry with verdict and key metrics ───────────
     reasoning_trace.append(
         f"[evaluator_node] verdict={report['verdict']!r} | "
         f"result_count={report['result_count']} | "
@@ -56,7 +53,6 @@ def evaluator_node(state: AgentState) -> AgentState:
         f"refinement_count={refinement_count}"
     )
 
-    # ── Step 3: Update state ───────────────────────────────────────────────
     state["quality_report"] = report
     state["reasoning_trace"] = reasoning_trace
 

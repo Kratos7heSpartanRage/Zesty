@@ -5,10 +5,6 @@ const CHARS =
   'あいうえおかきくけこさしすせそたちつてとなにぬねの' +
   '夢星風炎力魂剣闇光月花雪海空心道影龍真桜愛命物語鬼刃神';
 
-/**
- * Full-viewport animated Japanese character backdrop tuned for strong legibility
- * over rich dark-with-color gradients without distracting from foreground cards.
- */
 export default function JapaneseBackdrop() {
   const canvasRef = useRef(null);
 
@@ -35,13 +31,13 @@ export default function JapaneseBackdrop() {
         const p_side = width > 0 ? x / width : 0.5;
         let color;
         if (p_side < 0.45) {
-          // Left side leans darker purple/violet energy
+
           color = Math.random() < 0.78 ? [136, 98, 224] : [232, 228, 244];
         } else if (p_side > 0.55) {
-          // Right side leans strongly sunset orange/amber energy
+
           color = Math.random() < 0.78 ? [255, 146, 68] : [255, 224, 186];
         } else {
-          // Center seam sparks soft magenta/white where the two powers collide
+
           color = Math.random() < 0.5 ? [232, 112, 182] : [248, 244, 255];
         }
         return {

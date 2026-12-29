@@ -29,20 +29,17 @@ _TOP_N_RELATED = 3
 _MIN_COOCCUR = 10
 _MIN_PMI = 0.35
 
-# Niche/sensitive tags that should never be auto-added unless explicitly requested
 _NO_AUTO_EXPAND = {
     "ecchi", "harem", "reverse harem", "boys love", "girls love",
     "magical sex shift", "idols (female)", "idols (male)", "crossdressing",
 }
 
-# Adaptation-source labels that must never leak into content tag expansion
 _SOURCE_TAGS = {
     "4_koma_manga", "book", "card_game", "game", "light_novel", "manga",
     "mixed_media", "novel", "original", "other", "picture_book", "radio",
     "visual_novel", "web_manga", "web_novel",
 }
 
-# Semantic fallback for mood/vibe words users type that aren't MAL tags
 _SEMANTIC_FALLBACK: Dict[str, List[str]] = {
     "dark":       ["psychological", "horror", "gore", "suspense", "seinen"],
     "gritty":     ["gore", "military", "survival", "seinen", "psychological"],
@@ -165,7 +162,6 @@ def _build_pmi_index(entries: Tuple[dict, ...]) -> Dict[str, List[Tuple[str, flo
             pab = cnt / n
             pmi = math.log2(pab / (pa * pb))
             if pmi >= _MIN_PMI:
-                # Dampen extreme PMI from ultra-tiny tags with mild log-count weighting
                 score = pmi * math.log1p(cnt)
                 scored.append((b, score))
         scored.sort(key=lambda x: x[1], reverse=True)
@@ -200,7 +196,6 @@ def expand_tags(tags: List[str], media_type: str = "anime", top_n: int = _TOP_N_
             expanded.append(tl)
 
     for tag in list(expanded):
-        # Mood words use the curated semantic map first for precision
         if tag in _SEMANTIC_FALLBACK and not index.get(tag):
             related = _SEMANTIC_FALLBACK[tag][:top_n]
         else:
@@ -277,7 +272,6 @@ def find_reference_entry(reference: str, media_type: str = "anime") -> Optional[
         year = entry.get("start_year")
         year_key = -(int(year) if year else 9999)
         members = int(entry.get("members") or entry.get("popularity") or 0)
-        # Prefer exact title length match when two exact/prefix matches share format
         key = (match_tier, fmt_prio, year_key, members)
 
         if best_key is None or key > best_key:

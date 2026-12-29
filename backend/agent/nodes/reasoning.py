@@ -202,7 +202,6 @@ def deep_reasoning_node(state: AgentState) -> AgentState:
     user_preferences: dict     = state.get("user_preferences") or {}
     conversation_context: dict = state.get("conversation_context") or {}
 
-    # ── Step 1: Resolve explicit core tags & PMI expansion ──────────────────
     core_tags = _resolve_core_tags(current_tags)
     expanded = expand_tags(current_tags, media_type=media_type)
     reasoning_trace.append(
@@ -211,7 +210,6 @@ def deep_reasoning_node(state: AgentState) -> AgentState:
         f"(core={core_tags!r})."
     )
 
-    # ── Step 2: Translate semantic hints into expanded tags ─────────────────
     hint_tags_added = []
     for hint in semantic_hints:
         hint_lower = hint.lower()
@@ -226,7 +224,6 @@ def deep_reasoning_node(state: AgentState) -> AgentState:
         f"→ added={hint_tags_added!r}."
     )
 
-    # ── Step 3: Personalization ─────────────────────────────────────────────
     personalization_applied = False
     if is_authenticated:
         preferred = user_preferences.get("preferred_genres", [])
@@ -243,7 +240,6 @@ def deep_reasoning_node(state: AgentState) -> AgentState:
             f"(+{len(preferred)} preferred, -{len(avoided_lower)} avoided)."
         )
 
-    # ── Step 4: Canonical reference lookup ──────────────────────────────────
     reference_synopsis = ""
     reference_tags = []
     reference_found = None
@@ -278,7 +274,6 @@ def deep_reasoning_node(state: AgentState) -> AgentState:
                 f"falling back to {'tags' if (core_tags or expanded) else 'popular picks'}."
             )
 
-    # ── Step 5: Strategy selection ──────────────────────────────────────────
     if reference and reference_found is False:
         search_strategy = "hybrid" if (core_tags or expanded) else "popular_fallback"
     else:

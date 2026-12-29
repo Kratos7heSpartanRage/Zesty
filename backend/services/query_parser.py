@@ -17,38 +17,26 @@ from typing import List
 
 
 TAG_KEYWORDS: List[str] = [
-    # Action / Adventure
     "action", "adventure", "martial arts", "samurai", "military",
     "survival", "gore", "super power", "combat sports",
-    # Drama / Emotion
     "drama", "romance", "slice of life", "iyashikei", "memoir",
     "romantic subtext",
-    # Comedy
     "comedy", "parody", "gag humor",
-    # Mature / Niche
     "ecchi", "harem", "reverse harem", "boys love", "girls love",
     "mahou shoujo", "magical sex shift",
-    # Dark / Thriller
     "horror", "psychological", "suspense", "mystery", "detective",
     "organized crime", "delinquents", "vampire",
-    # Fantasy / Sci-Fi
     "fantasy", "sci-fi", "supernatural", "mythology", "isekai",
     "reincarnation", "time travel", "space", "mecha",
-    # Demographic
     "shounen", "shoujo", "seinen", "josei", "kids",
-    # School / Slice
     "school", "childcare", "adult cast", "crossdressing",
     "otaku culture", "anthropomorphic", "pets",
-    # Sports / Games
     "sports", "team sports", "racing", "strategy game",
     "high stakes game", "video game",
-    # Arts / Culture
     "historical", "performing arts", "showbiz", "idols (female)",
     "idols (male)", "visual arts", "gourmet", "medical", "educational",
     "workplace",
-    # Misc
     "award winning", "avant garde", "love polygon", "villainess", "cgdct",
-    # User-typed mood/vibe words (mapped via _SEMANTIC_FALLBACK)
     "dark", "gritty", "bleak", "sad", "funny", "scary", "emotional", "epic",
     "slow", "cozy", "chill", "relaxing", "comfort", "cute", "complex",
     "feel-good", "violent", "romantic", "futuristic", "magical", "wholesome",
@@ -56,7 +44,6 @@ TAG_KEYWORDS: List[str] = [
     "crime", "cooking", "game", "robot", "magic",
 ]
 
-# Trailing filler/media words that often appear after "like <Title>"
 _REF_TRAILING_RE = re.compile(
     r"\s+(?:anime|manga|manhwa|manhua|shows?|series|movies?|films?|ova|ovas|"
     r"specials?|recommendations?|recs?|please|plz)\s*$",
@@ -151,12 +138,10 @@ def extract_reference(query: str) -> str:
     if not match:
         return ""
     ref = match.group(1).strip()
-    # Strip trailing filler/media words repeatedly
     prev = None
     while prev != ref:
         prev = ref
         ref = _REF_TRAILING_RE.sub("", ref).strip()
-    # Preserve casing for titles like "Steins;Gate" or "Re:Zero" if user typed mixed case
     if ref.islower() or ref.isupper():
         return ref.title()
     return ref

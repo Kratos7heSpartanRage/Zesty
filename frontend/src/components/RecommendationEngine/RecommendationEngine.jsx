@@ -52,7 +52,7 @@ function saveSearchHistory(query, mediaType) {
     const next = [{ query, mediaType, ts: Date.now() }, ...existing].slice(0, 10);
     window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
   } catch {
-    // Ignore storage quota issues
+
   }
 }
 
@@ -74,7 +74,7 @@ export default function RecommendationEngine({ onOpenTrace }) {
   const [notice, setNotice] = useState('');
   const [sectionLabel, setSectionLabel] = useState('');
   const [isAutoFeed, setIsAutoFeed] = useState(true);
-  const [autoMode, setAutoMode] = useState('popular'); // 'popular' | 'history'
+  const [autoMode, setAutoMode] = useState('popular');
   const [error, setError] = useState('');
   const hasSearchedRef = useRef(false);
 
@@ -99,7 +99,6 @@ export default function RecommendationEngine({ onOpenTrace }) {
     return q;
   };
 
-  // Load initial recommendations automatically based on user history (or popular picks)
   const loadInitialFeed = useCallback(async (type) => {
     const history = readSearchHistory();
     const matchForType = history.find((h) => h.mediaType === type) || history[0];
@@ -145,7 +144,7 @@ export default function RecommendationEngine({ onOpenTrace }) {
         setSectionLabel(type === 'manga' ? 'Popular manga to explore' : 'Popular anime to explore');
       }
     } catch {
-      // Fail quietly on first paint if backend is still starting up
+
       setResults([]);
       setHasMore(false);
     } finally {
@@ -248,7 +247,6 @@ export default function RecommendationEngine({ onOpenTrace }) {
         </h2>
       </div>
 
-      {/* ── Search Controls ───────────────────────────────────────────── */}
       <div className="rec-engine__search">
         <div className="rec-engine__toggle" role="group" aria-label="Media type">
           <button
@@ -303,7 +301,6 @@ export default function RecommendationEngine({ onOpenTrace }) {
 
       {error && <div className="rec-engine__error" role="alert">{error}</div>}
 
-      {/* ── Loading Skeleton ──────────────────────────────────────────── */}
       {isLoading && (
         <div className="rec-engine__loading" aria-busy="true" aria-label="Loading recommendations">
           <div className="rec-engine__loading-bar">
@@ -326,7 +323,6 @@ export default function RecommendationEngine({ onOpenTrace }) {
         </div>
       )}
 
-      {/* ── Friendly notice (title not found yet) ─────────────────────── */}
       {notice && !isLoading && (
         <div className="rec-engine__notice" role="status">
           <svg
@@ -347,7 +343,6 @@ export default function RecommendationEngine({ onOpenTrace }) {
         </div>
       )}
 
-      {/* ── Results (5 per row; 24 items + "..." tile completing 5x5) ─── */}
       {results && !isLoading && results.length > 0 && (
         <>
           <div className="rec-engine__meta">

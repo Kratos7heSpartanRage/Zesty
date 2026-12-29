@@ -16,7 +16,6 @@ from pathlib import Path
 
 import joblib
 
-# Add project root to sys.path so we can import backend.models
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.models.recommender import ZestyRecommender
@@ -25,7 +24,6 @@ from backend.models.recommender import ZestyRecommender
 def train():
     data_dir = Path(__file__).resolve().parents[1] / "data"
 
-    # ── Anime ──────────────────────────────────────────────────────────────
     print("=" * 60)
     print("  Training Anime Recommender")
     print("=" * 60)
@@ -42,7 +40,6 @@ def train():
     joblib.dump(anime_model, out_anime)
     print(f"  ✓ Saved → {out_anime}  ({out_anime.stat().st_size / 1e6:.1f} MB)")
 
-    # ── Manga ──────────────────────────────────────────────────────────────
     print()
     print("=" * 60)
     print("  Training Manga Recommender")

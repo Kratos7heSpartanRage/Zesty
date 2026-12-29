@@ -1,7 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   MemorySection — "Learns Your Taste" showcase
-   ═══════════════════════════════════════════════════════════════════════════ */
-
 .memory {
   padding: 100px 5%;
   background: transparent;
@@ -18,7 +14,6 @@
   margin: 0 auto;
 }
 
-/* ── Left: text ────────────────────────────────────────────────────────── */
 .memory__text { max-width: 500px; }
 
 .memory__features {
@@ -61,7 +56,6 @@
   line-height: 1.6;
 }
 
-/* ── Right: animated visualization ─────────────────────────────────────── */
 .memory__visual {
   position: relative;
   height: 400px;
@@ -147,7 +141,6 @@
   66% { transform: translate(-6px, 8px); }
 }
 
-/* Center brain icon */
 .memory__brain {
   position: absolute;
   top: 50%;

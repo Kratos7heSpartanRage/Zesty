@@ -28,7 +28,6 @@ export default function ResultCard({ item, index, onWhyClick }) {
   const hasImage =
     item.image && item.image !== '' && !item.image.includes('null') && !imgError;
 
-  // Prefer English title when available so titles are immediately recognizable
   const displayTitle = item.title_english || item.title;
   const showAltTitle =
     item.title_english &&
@@ -46,7 +45,7 @@ export default function ResultCard({ item, index, onWhyClick }) {
       className="result-card"
       style={{ animationDelay: `${Math.min(index % 10, 8) * 0.03}s` }}
     >
-      {/* ── Poster Cover ────────────────────────────────────────────── */}
+
       <div className="result-card__image-wrap">
         {hasImage ? (
           <img
@@ -76,7 +75,6 @@ export default function ResultCard({ item, index, onWhyClick }) {
         )}
       </div>
 
-      {/* ── Card Body ───────────────────────────────────────────────── */}
       <div className="result-card__body">
         <div className="result-card__title-block">
           <h3 className="result-card__title" title={displayTitle}>
@@ -116,7 +114,6 @@ export default function ResultCard({ item, index, onWhyClick }) {
           )}
         </div>
 
-        {/* ── Card Actions (pinned bottom for uniform 5-col alignment) ─ */}
         <div className="result-card__actions">
           {item.url ? (
             <a

@@ -37,11 +37,8 @@ from backend.agent.nodes.evaluator import evaluator_node
 from backend.agent.nodes.refine    import refine_node
 from backend.agent.nodes.output    import output_node
 
-# Build once at import time — graph structure never changes at runtime
 _compiled_graph = None
 
-
-# ── Conditional edge functions ────────────────────────────────────────────────
 
 def route_query(state: AgentState) -> str:
     """
@@ -70,8 +67,6 @@ def route_evaluation(state: AgentState) -> str:
     return "output_node"
 
 
-# ── Graph builder ─────────────────────────────────────────────────────────────
-
 def build_graph() -> StateGraph:
     """
     Construct and compile the LangGraph StateGraph for the agent pipeline.
@@ -84,7 +79,6 @@ def build_graph() -> StateGraph:
     """
     graph = StateGraph(AgentState)
 
-    # ── Register all seven nodes ───────────────────────────────────────────
     graph.add_node("process_node",          process_node)
     graph.add_node("simple_reasoning_node", simple_reasoning_node)
     graph.add_node("deep_reasoning_node",   deep_reasoning_node)
@@ -93,10 +87,8 @@ def build_graph() -> StateGraph:
     graph.add_node("refine_node",           refine_node)
     graph.add_node("output_node",           output_node)
 
-    # ── Entry point ────────────────────────────────────────────────────────
     graph.set_entry_point("process_node")
 
-    # ── Conditional routing: simple vs. complex reasoning ──────────────────
     graph.add_conditional_edges(
         "process_node",
         route_query,
@@ -106,12 +98,10 @@ def build_graph() -> StateGraph:
         }
     )
 
-    # ── Both reasoning paths feed into the model ───────────────────────────
     graph.add_edge("simple_reasoning_node", "recommend_node")
     graph.add_edge("deep_reasoning_node",   "recommend_node")
     graph.add_edge("recommend_node",        "evaluator_node")
 
-    # ── Conditional routing: accept or refine loop ─────────────────────────
     graph.add_conditional_edges(
         "evaluator_node",
         route_evaluation,
@@ -121,7 +111,6 @@ def build_graph() -> StateGraph:
         }
     )
 
-    # ── Refinement loops back to the model (tags already expanded) ─────────
     graph.add_edge("refine_node", "recommend_node")
     graph.add_edge("output_node", END)
 

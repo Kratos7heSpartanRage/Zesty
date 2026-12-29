@@ -1,18 +1,12 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   Zesty Design System — Rich Balanced Anime & Manga Palette
-   Deep dark slate canvas + vibrant orange / amber / crimson accents
-   ═══════════════════════════════════════════════════════════════════════════ */
-
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Road+Rage&family=Metal+Mania&family=Sedgwick+Ave+Display&family=Grenze+Gotisch:wght@800&family=Rubik+Glitch&display=swap');
 
 :root {
-  /* ── Deep obsidian surfaces (lets warm accents + kanji pop cleanly) ─── */
+
   --bg-primary:   #0a0a0f;
   --bg-secondary: #111118;
   --bg-tertiary:  #181822;
   --bg-card:      rgba(20, 20, 28, 0.84);
 
-  /* ── Vibrant warm orange / amber / crimson accents ──────────────────── */
   --accent-orange:       #f07427;
   --accent-orange-light: #ff9a4d;
   --accent-red:          #e24a4a;
@@ -25,7 +19,6 @@
   --accent-cool-light:   #c0b6ff;
   --accent-silver:       #eceef6;
 
-  /* Legacy aliases */
   --accent-violet:       var(--accent-orange);
   --accent-violet-light: var(--accent-orange-light);
   --accent-cyan:         var(--accent-amber);
@@ -35,18 +28,15 @@
   --accent-gold:         var(--accent-amber);
   --accent-gold-light:   var(--accent-amber-light);
 
-  /* ── Text ───────────────────────────────────────────────────────────── */
   --text-primary:   #f8f5f0;
   --text-secondary: #b7b3be;
   --text-muted:     #777482;
 
-  /* ── Glass surfaces ─────────────────────────────────────────────────── */
   --glass-bg:           rgba(255, 255, 255, 0.035);
   --glass-bg-hover:     rgba(255, 255, 255, 0.07);
   --glass-border:       rgba(255, 175, 95, 0.14);
   --glass-border-hover: rgba(240, 116, 39, 0.45);
 
-  /* ── Glows ──────────────────────────────────────────────────────────── */
   --glow-violet: 0 0 22px rgba(240, 116, 39, 0.28), 0 8px 32px rgba(240, 116, 39, 0.14);
   --glow-orange: 0 0 22px rgba(240, 116, 39, 0.30), 0 8px 32px rgba(240, 116, 39, 0.16);
   --glow-red:    0 0 22px rgba(226, 74,  74, 0.28), 0 8px 32px rgba(226, 74,  74, 0.14);
@@ -55,20 +45,17 @@
   --glow-pink:   var(--glow-red);
   --glow-gold:   var(--glow-amber);
 
-  /* ── Typography ─────────────────────────────────────────────────────── */
   --font-display: 'Outfit', sans-serif;
   --font-body:    'Inter', sans-serif;
   --font-mono:    'JetBrains Mono', monospace;
   --font-brand:   'Road Rage', 'Outfit', sans-serif;
 
-  /* ── Spacing & Radius ───────────────────────────────────────────────── */
   --radius-sm:   8px;
   --radius-md:   12px;
   --radius-lg:   16px;
   --radius-xl:   24px;
   --radius-full: 9999px;
 
-  /* ── Transitions ────────────────────────────────────────────────────── */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring:   cubic-bezier(0.34, 1.56, 0.64, 1);
 }

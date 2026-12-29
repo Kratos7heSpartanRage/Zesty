@@ -136,7 +136,6 @@ def _match_csv_row(entry: Dict, lookup: Dict[str, List[Dict]]) -> Optional[Dict]
     if len(candidates) == 1:
         return candidates[0]
 
-    # Disambiguate by type and closest score, then highest members
     target_type = _clean_text(entry.get("type")).lower()
     target_score = float(entry.get("score") or 0.0)
 
@@ -213,7 +212,6 @@ def _clean_media(media_type: str, csv_name: str, json_name: str, id_col: str) ->
         if media_type == "manga" and title_eng:
             backfilled_eng += 1
 
-        # Clean union of content tags only (no adaptation source, no empty strings)
         seen = set()
         tags = []
         for t in genres + themes + demographics:

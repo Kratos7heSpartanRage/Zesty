@@ -19,13 +19,11 @@ from backend.services.user_memory_store import UserMemoryRegistry, get_default_m
 logger = logging.getLogger(__name__)
 
 
-# ── Enums ──────────────────────────────────────────────────────────────────────
-
 class DataCollectionLevel(str, Enum):
     """Data collection level for privacy settings."""
-    FULL = "full"          # Collect all data including interactions and preferences
-    MINIMAL = "minimal"    # Collect only essential data (no interaction history)
-    NONE = "none"          # Do not collect any personal data
+    FULL = "full"
+    MINIMAL = "minimal"
+    NONE = "none"
 
 
 class AuditEventType(str, Enum):
@@ -38,17 +36,15 @@ class AuditEventType(str, Enum):
     DATA_EXPORT_REQUESTED = "data_export_requested"
 
 
-# ── Data Structures ────────────────────────────────────────────────────────────
-
 @dataclass
 class PrivacySettings:
     """User privacy settings."""
 
     data_collection_level: DataCollectionLevel = DataCollectionLevel.FULL
     share_data_for_improvement: bool = False
-    retention_days: int = 365          # How long to keep interaction history
+    retention_days: int = 365
     allow_personalization: bool = True
-    scheduled_deletion: Optional[str] = None  # ISO datetime string
+    scheduled_deletion: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -116,8 +112,6 @@ class RetentionCleanupResult:
         }
 
 
-# ── Privacy Manager ────────────────────────────────────────────────────────────
-
 class PrivacyManager:
     """
     Privacy manager for data privacy controls and retention management.
@@ -134,7 +128,6 @@ class PrivacyManager:
     - 8.4: Access controls ensuring users can only access their own data
     """
 
-    # In-memory audit log (in production this would persist to DB or a log service)
     _audit_log: List[AuditLogEntry] = []
 
     def __init__(self, registry: Optional[UserMemoryRegistry] = None):
@@ -147,7 +140,6 @@ class PrivacyManager:
         self._registry = registry or get_default_memory_registry()
         logger.info("Privacy manager initialized")
 
-    # ── Privacy Settings ───────────────────────────────────────────────────────
 
     async def get_privacy_settings(self, user_id: str) -> PrivacySettings:
         """
@@ -165,7 +157,6 @@ class PrivacyManager:
         try:
             user = await self._registry.get_user_profile(user_id)
             if not user:
-                # Return defaults for unknown users
                 return PrivacySettings()
 
             raw = user.privacy_settings or {}
@@ -224,7 +215,6 @@ class PrivacyManager:
             logger.error(f"Failed to update privacy settings for user {user_id}: {e}")
             raise MemoryError(f"Failed to update privacy settings: {e}")
 
-    # ── Data Collection Control ────────────────────────────────────────────────
 
     async def should_collect_data(self, user_id: str) -> bool:
         """
@@ -279,7 +269,6 @@ class PrivacyManager:
             logger.warning(f"Could not check personalization for {user_id}, defaulting to True: {e}")
             return True
 
-    # ── Access Control ─────────────────────────────────────────────────────────
 
     async def validate_access(
         self,
@@ -300,7 +289,6 @@ class PrivacyManager:
         Returns:
             True if access is allowed
         """
-        # Users can only access their own data
         has_access = requesting_user_id == resource_user_id
 
         if not has_access:
@@ -319,7 +307,6 @@ class PrivacyManager:
 
         return has_access
 
-    # ── Audit Logging ──────────────────────────────────────────────────────────
 
     async def log_data_access(
         self,
@@ -433,7 +420,6 @@ class PrivacyManager:
 
         return entries[:limit]
 
-    # ── Data Retention ─────────────────────────────────────────────────────────
 
     async def schedule_account_deletion(
         self,
@@ -466,7 +452,6 @@ class PrivacyManager:
             if not user:
                 raise MemoryError(f"User not found: {user_id}")
 
-            # Update privacy settings with scheduled deletion
             current_settings = PrivacySettings.from_dict(user.privacy_settings or {})
             current_settings.scheduled_deletion = deletion_time.isoformat()
 
@@ -515,10 +500,8 @@ class PrivacyManager:
         users_deleted = 0
 
         try:
-            # 1. OAuth/JWT sessions are handled in session_manager (in-memory), not here
             sessions_deleted = 0
 
-            # 2. Process accounts scheduled for deletion
             users_to_delete = await self._registry.get_users_scheduled_for_deletion()
             for user in users_to_delete:
                 uid = user.user_id
@@ -532,9 +515,6 @@ class PrivacyManager:
                     )
                     logger.info(f"Deleted scheduled account: {uid}")
 
-            # 3. Enforce per-user interaction retention
-            # For simplicity, apply a global default of 365 days for users
-            # without explicit settings. In production, iterate per user.
             default_cutoff = datetime.now(timezone.utc) - timedelta(days=365)
             interactions_deleted += await self._registry.delete_interactions_before(default_cutoff)
 
@@ -591,7 +571,6 @@ class PrivacyManager:
             logger.error(f"Failed to enforce retention for user {user_id}: {e}")
             raise MemoryError(f"Failed to enforce user retention policy: {e}")
 
-    # ── Data Export ────────────────────────────────────────────────────────────
 
     async def export_user_data(
         self,
@@ -635,7 +614,6 @@ class PrivacyManager:
             logger.error(f"Failed to export data for user {user_id}: {e}")
             raise MemoryError(f"Failed to export user data: {e}")
 
-    # ── Internal Helpers ───────────────────────────────────────────────────────
 
     async def _write_audit_log(self, entry: AuditLogEntry) -> None:
         """
@@ -646,10 +624,8 @@ class PrivacyManager:
         Args:
             entry: AuditLogEntry to record
         """
-        # Sanitise: never log tokens, passwords, or raw query content
         PrivacyManager._audit_log.append(entry)
 
-        # Keep log bounded in memory (last 10 000 entries)
         if len(PrivacyManager._audit_log) > 10_000:
             PrivacyManager._audit_log = PrivacyManager._audit_log[-10_000:]
 

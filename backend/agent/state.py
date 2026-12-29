@@ -33,48 +33,39 @@ class AgentState(TypedDict):
         quality_report     : Quality metrics dict from evaluator node
         reasoning_trace    : Human-readable log of decisions made by each node
     """
-    # ── Existing fields (unchanged) ──────────────────────────────────────
     query: str
     tags: List[str]
-    type: str                    # "anime" | "manga"
+    type: str
     reference: str
     results: List[Any]
 
-    # ── New: Query understanding ──────────────────────────────────────────
-    intent: str                  # "find_similar" | "genre_search" | "mood_search"
-                                 # | "character_search" | "complex_search"
-    complexity_score: float      # 0.0–1.0; drives simple vs. deep routing
-    semantic_hints: List[str]    # nuanced preferences extracted from query
+    intent: str
+    complexity_score: float
+    semantic_hints: List[str]
 
-    # ── New: Model input enrichment ───────────────────────────────────────
-    search_strategy: str         # "tag_only" | "semantic" | "hybrid" | "reference"
-    reference_synopsis: str      # synopsis of reference title looked up from dataset
-    model_input: Dict            # the full payload sent to model.recommend()
+    search_strategy: str
+    reference_synopsis: str
+    model_input: Dict
 
-    # ── New: Refinement loop ──────────────────────────────────────────────
-    refinement_count: int        # 0, 1, or 2 — guards against infinite loops
-    quality_report: Dict         # {coverage, diversity, avg_score, verdict, uncovered_tags}
+    refinement_count: int
+    quality_report: Dict
 
-    # ── Pagination ────────────────────────────────────────────────────────
-    page: int                    # 0-indexed page for Load More
+    page: int
 
-    # ── Calibrated matching metadata ──────────────────────────────────────
-    core_tags: List[str]          # explicit user tags (for precision gating)
-    reference_tags: List[str]     # clean tags from matched canonical reference
-    requested_formats: List[str]  # explicit format asks (e.g. ["movie"])
+    core_tags: List[str]
+    reference_tags: List[str]
+    requested_formats: List[str]
     reference_found: Optional[bool]
-    notice: Optional[str]         # user-facing notice (no "dataset" jargon)
+    notice: Optional[str]
 
-    # ── New: Explainability ───────────────────────────────────────────────
-    reasoning_trace: List[str]   # human-readable log of decisions made
+    reasoning_trace: List[str]
 
-    # ── User context (authenticated users) ───────────────────────────────
-    is_authenticated: bool                          # True for authenticated users
-    user_id: Optional[str]                          # UUID string or None for anonymous
-    user_preferences: Optional[Dict[str, Any]]      # Learned genre/content preferences
-    conversation_context: Optional[Dict[str, Any]]  # Recent queries and results
-    user_feedback_history: Optional[List[Dict[str, Any]]]  # Past feedback records
-    personalization_weights: Optional[Dict[str, float]]    # Per-genre weight multipliers
+    is_authenticated: bool
+    user_id: Optional[str]
+    user_preferences: Optional[Dict[str, Any]]
+    conversation_context: Optional[Dict[str, Any]]
+    user_feedback_history: Optional[List[Dict[str, Any]]]
+    personalization_weights: Optional[Dict[str, float]]
 
 
 def initial_state(
@@ -108,45 +99,37 @@ def initial_state(
     """
     is_authenticated = user_id is not None
 
-    # Build personalization weights from preferences when available
     personalization_weights: Optional[Dict[str, float]] = None
     if is_authenticated and user_preferences:
         weights: Dict[str, float] = {}
         for genre in user_preferences.get("preferred_genres", []):
-            weights[genre] = 1.5   # boost preferred genres
+            weights[genre] = 1.5
         for genre in user_preferences.get("avoided_genres", []):
-            weights[genre] = 0.3   # suppress avoided genres
+            weights[genre] = 0.3
         if weights:
             personalization_weights = weights
 
     return AgentState(
         query=query,
         tags=[],
-        type="anime",           # default type
+        type="anime",
         reference="",
         results=[],
-        # query understanding
         intent="genre_search",
         complexity_score=0.0,
         semantic_hints=[],
-        # model input enrichment
         search_strategy="hybrid",
         reference_synopsis="",
         model_input={},
-        # refinement loop
         refinement_count=0,
         quality_report={},
-        # pagination
         page=page,
-        # calibrated matching metadata
         core_tags=[],
         reference_tags=[],
         requested_formats=[],
         reference_found=None,
         notice=None,
-        # explainability
         reasoning_trace=[],
-        # user context
         is_authenticated=is_authenticated,
         user_id=user_id,
         user_preferences=user_preferences,
