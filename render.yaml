@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: zesty-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-render.txt
+    startCommand: python scripts/fetch_artifacts.py && uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.16
+      - key: EMBEDDING_BACKEND
+        value: hf_inference
+      - key: HF_DATA_REPO
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

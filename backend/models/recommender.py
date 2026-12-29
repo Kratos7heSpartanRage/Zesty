@@ -23,12 +23,70 @@ Contract:
 
 import ast
 import math
+import os
 import re
 from collections import Counter, defaultdict
 from typing import Dict, List, Optional, Set, Tuple
 
+import httpx
 import numpy as np
 import pandas as pd
+
+
+class _HFInferenceEncoder:
+    """Lightweight query encoder backed by the Hugging Face Inference API."""
+
+    def __init__(self, model_name: str = "all-MiniLM-L6-v2", timeout: float = 15.0):
+        repo_id = model_name if "/" in model_name else f"sentence-transformers/{model_name}"
+        self.repo_id = repo_id
+        self.endpoint = (
+            f"https://router.huggingface.co/hf-inference/models/"
+            f"{repo_id}/pipeline/feature-extraction"
+        )
+        self.timeout = timeout
+        self._cache: Dict[str, np.ndarray] = {}
+
+    def _token(self) -> str:
+        return (
+            os.getenv("HF_TOKEN")
+            or os.getenv("HUGGINGFACE_API_TOKEN")
+            or ""
+        ).strip()
+
+    def encode(self, texts: List[str]) -> np.ndarray:
+        if not texts:
+            return np.empty((0, 0), dtype=np.float32)
+
+        missing = [t for t in texts if t not in self._cache]
+        if missing:
+            headers = {"Content-Type": "application/json"}
+            token = self._token()
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+
+            resp = httpx.post(
+                self.endpoint,
+                headers=headers,
+                json={"inputs": missing, "options": {"wait_for_model": True}},
+                timeout=self.timeout,
+            )
+            resp.raise_for_status()
+            arr = np.asarray(resp.json(), dtype=np.float32)
+
+            if arr.ndim == 1:
+                arr = arr[np.newaxis, :]
+            elif arr.ndim == 3:
+                arr = arr.mean(axis=1)
+
+            if len(arr) != len(missing):
+                raise ValueError(f"Expected {len(missing)} embeddings, got {len(arr)}")
+
+            if len(self._cache) > 256:
+                self._cache.clear()
+            for text, vec in zip(missing, arr):
+                self._cache[text] = vec
+
+        return np.stack([self._cache[t] for t in texts], axis=0)
 
 
 _SOURCE_TAGS = {
@@ -330,15 +388,40 @@ class ZestyRecommender:
 
     def _get_encoder(self):
         if self._encoder is None:
-            from sentence_transformers import SentenceTransformer
+            backend = os.getenv("EMBEDDING_BACKEND", "auto").strip().lower()
+            if backend == "hf_inference":
+                self._encoder = _HFInferenceEncoder(self.model_name)
+                return self._encoder
             try:
-                self._encoder = SentenceTransformer(self.model_name, local_files_only=True)
-            except Exception:
-                self._encoder = SentenceTransformer(self.model_name)
+                from sentence_transformers import SentenceTransformer
+                try:
+                    self._encoder = SentenceTransformer(self.model_name, local_files_only=True)
+                except Exception:
+                    self._encoder = SentenceTransformer(self.model_name)
+            except ImportError:
+                if backend == "local":
+                    raise
+                self._encoder = _HFInferenceEncoder(self.model_name)
         return self._encoder
 
+    def _encode_query(self, text: str) -> Optional[np.ndarray]:
+        try:
+            enc = self._get_encoder()
+            vec = np.asarray(enc.encode([text])[0], dtype=np.float32)
+            norm = float(np.linalg.norm(vec))
+            if norm == 0.0:
+                return None
+            return vec / norm
+        except Exception as exc:
+            print(f"[recommender] Query embedding unavailable ({exc}); using non-semantic signals.")
+            return None
+
     def preload_encoder(self):
-        """Warm up the SentenceTransformer encoder (called at FastAPI startup)."""
+        """Warm up the encoder at FastAPI startup."""
+        backend = os.getenv("EMBEDDING_BACKEND", "auto").strip().lower()
+        if backend == "hf_inference":
+            self._encoder = _HFInferenceEncoder(self.model_name)
+            return self._encoder
         return self._get_encoder()
 
 
@@ -612,12 +695,13 @@ class ZestyRecommender:
             ref_vec = self.embeddings[ref_idx]
             modifier_text = " ".join(core_tags + semantic_hints).strip()
             if modifier_text:
-                enc = self._get_encoder()
-                mod_vec = np.asarray(enc.encode([modifier_text])[0], dtype=np.float32)
-                mod_vec = mod_vec / (np.linalg.norm(mod_vec) or 1.0)
-                q_vec = 0.72 * ref_vec + 0.28 * mod_vec
-                q_vec = q_vec / (np.linalg.norm(q_vec) or 1.0)
-                raw_sem = self.embeddings @ q_vec
+                mod_vec = self._encode_query(modifier_text)
+                if mod_vec is not None:
+                    q_vec = 0.72 * ref_vec + 0.28 * mod_vec
+                    q_vec = q_vec / (np.linalg.norm(q_vec) or 1.0)
+                    raw_sem = self.embeddings @ q_vec
+                else:
+                    raw_sem = self.embeddings @ ref_vec
             else:
                 raw_sem = self.embeddings @ ref_vec
         elif strategy != "popular_fallback":
@@ -632,10 +716,9 @@ class ZestyRecommender:
                 q_parts.append(" ".join(expanded_tags[:8]))
             query_text = " ".join(dict.fromkeys(q_parts)).strip()
             if query_text:
-                enc = self._get_encoder()
-                q_vec = np.asarray(enc.encode([query_text])[0], dtype=np.float32)
-                q_vec = q_vec / (np.linalg.norm(q_vec) or 1.0)
-                raw_sem = self.embeddings @ q_vec
+                q_vec = self._encode_query(query_text)
+                if q_vec is not None:
+                    raw_sem = self.embeddings @ q_vec
 
         s_sem = self._scale_01(np.maximum(raw_sem, 0.0)) if strategy != "popular_fallback" else np.zeros(n, dtype=np.float32)
 
